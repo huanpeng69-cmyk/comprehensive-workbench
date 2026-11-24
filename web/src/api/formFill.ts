@@ -1,0 +1,73 @@
+import { get, post, buildHeaders } from './http'
+
+/**
+ * 表单代填前端 API（ADR-M016）。
+ *
+ * 闭环：智能体在 /agent 流式循环里调 parse_form_fill 工具 -> 工具返回文本含 sessionId
+ * -> 前端解析 -> 用户确认 -> applyFormFill 落库（服务端走既有守卫）。
+ */
+
+/** apply 请求：sessionId（一次性）+ 业务类型 + 目标记录 id。 */
+export interface FormFillApplyRequest {
+  sessionId: string
+  bizType: string
+  bizId: number
+}
+
+/** 提交一次代填：把解析阶段暂存的值应用到目标业务记录。 */
+export function applyFormFill(payload: FormFillApplyRequest): Promise<unknown> {
+  return post<unknown>('/api/ai/form-fill/apply', payload)
+}
+
+/** 已注册的可代填表单类型。 */
+export function listFormFillBizTypes(): Promise<string[]> {
+  return get<string[]>('/api/ai/form-fill/biz-types')
+}
+
+/** 文档提取结果。 */
+export interface ExtractedDocument {
+  text: string
+  fileName: string
+  format: string
+  charCount: number
+}
+
+/** 解析上传响应体，失败时抛出可读错误。 */
+function readExtractResponse(
+  status: number,
+  body: { code: string; message: string; data: ExtractedDocument } | null
+): ExtractedDocument {
+  if (body === null) {
+    throw new Error(`文档提取失败（HTTP ${status}）`)
+  }
+  if (body.code !== '0') {
+    throw new Error(body.message || '文档提取失败')
+  }
+  return body.data
+}
+
+/**
+ * 上传并提取文档正文。
+ *
+ * Content-Type 覆盖为空串，让浏览器自动生成带 boundary 的 multipart 头；
+ * 否则 buildHeaders 里硬编码的 application/json 会让服务端解析不出文件。
+ */
+export async function extractDocument(file: File): Promise<ExtractedDocument> {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch('/api/ai/form-fill/extract', {
+    method: 'POST',
+    headers: buildHeaders({ 'Content-Type': '' }),
+    body: form
+  })
+  const body = (await res.json().catch(() => null)) as
+    | { code: string; message: string; data: ExtractedDocument }
+    | null
+  return readExtractResponse(res.status, body)
+}
+
+/** 从 tool_result 文本里解析 sessionId；无标记返回 null。 */
+export function parseSessionIdFromToolResult(content: string): string | null {
+  const m = /sessionId=([A-Za-z0-9_-]+)/.exec(content || '')
+  return m ? m[1] : null
+}
