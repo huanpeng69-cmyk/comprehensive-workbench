@@ -69,11 +69,16 @@ public class FormFillController {
     return Result.success(doc);
   }
 
-  /** 列出已注册的可代填表单类型。 */
+
+  /** 列出某表单类型的可填字段白名单（供前端构造 user 消息时把 schema 带给模型）。 */
   @PreAuthorize(Permissions.HAS_AI_AGENT_USE)
-  @GetMapping("/biz-types")
-  public Result<List<String>> bizTypes() {
-    return Result.success(formAdapterRegistry.allBizTypes());
+  @GetMapping("/fields")
+  public Result<List<FieldSpec>> fields(@RequestParam String bizType) {
+    FormAdapter adapter = formAdapterRegistry.get(bizType);
+    if (adapter == null) {
+      return Result.fail("404", "未知表单类型：" + bizType);
+    }
+    return Result.success(adapter.fieldSpecs());
   }
 
   private static String extensionOf(String fileName) {

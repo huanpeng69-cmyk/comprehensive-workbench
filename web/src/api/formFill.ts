@@ -24,6 +24,19 @@ export function listFormFillBizTypes(): Promise<string[]> {
   return get<string[]>('/api/ai/form-fill/biz-types')
 }
 
+/** 某表单类型的可填字段白名单（schema），供前端构造 user 消息时带给模型。 */
+export interface FieldSpecDto {
+  field: string
+  type: string
+  required: boolean
+  maxLength: number
+  label: string
+}
+
+export function listFormFillFields(bizType: string): Promise<FieldSpecDto[]> {
+  return get<FieldSpecDto[]>(`/api/ai/form-fill/fields?bizType=${encodeURIComponent(bizType)}`)
+}
+
 /** 文档提取结果。 */
 export interface ExtractedDocument {
   text: string

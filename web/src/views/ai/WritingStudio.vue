@@ -13,8 +13,65 @@ import {
   type AgentToolCallEvent,
   type AgentToolResultEvent
 } from '@/api/aiWriting'
+import {
+  applyFormFill,
+  listFormFillBizTypes,
+  listFormFillFields,
+  parseSessionIdFromToolResult,
+  type FieldSpecDto,
+} from '@/api/formFill'
+
 
 const { skills, reset } = useSkillLibrary()
+
+/* ---------- 表单代填（ADR-M016 P1c）：指令代填 + 确认 + apply 落库 ---------- */
+// 开启代填后，发送消息会把「当前表单的字段 schema + sessionId + 用户指令」带给模型，
+// 模型调 parse_form_fill 暂存值并回 sessionId；用户确认后 applyFormFill 走既有守卫落库。
+const fillEnabled = ref(false)
+const fillBizTypes = ref<string[]>([])
+const fillBizType = ref('')
+const fillBizId = ref<number | null>(null)
+const pendingSession = ref<{ sessionId: string; bizType: string } | null>(null)
+const applyResult = ref<string | null>(null)
+const applying = ref(false)
+
+async function loadBizTypes() {
+  try {
+    fillBizTypes.value = await listFormFillBizTypes()
+  } catch {
+    fillBizTypes.value = []
+  }
+}
+
+/** 确认填写：把 parse_form_fill 暂存的值应用到目标记录（走服务端守卫落库）。 */
+async function confirmFill() {
+  if (!pendingSession.value) return
+  if (!fillBizType.value) {
+    ElMessage.warning('请先选择要代填的表单')
+    return
+  }
+  if (!fillBizId.value || fillBizId.value <= 0) {
+    ElMessage.warning('请填写目标记录 ID')
+    return
+  }
+  applying.value = true
+  applyResult.value = null
+  try {
+    const data = await applyFormFill({
+      sessionId: pendingSession.value.sessionId,
+      bizType: fillBizType.value,
+      bizId: fillBizId.value
+    })
+    applyResult.value = JSON.stringify(data ?? null, null, 2)
+    ElMessage.success('已落库')
+    pendingSession.value = null
+  } catch (e: unknown) {
+    applyResult.value = '失败：' + (e instanceof Error ? e.message : String(e))
+    ElMessage.error(e instanceof Error ? e.message : '代填落库失败')
+  } finally {
+    applying.value = false
+  }
+}
 
 // 谁能改模型配置由后端判定：configView.editable 来自 view() 按当前用户角色计算，是唯一权威来源。
 const configEditable = computed(() => configView.value?.editable ?? false)
@@ -72,6 +129,26 @@ function prettyArgs(args: string): string {
 async function send() {
   const text = input.value.trim()
   if (!text || loading.value) return
+  // 表单代填（可选）：开启并选中表单类型时，取该表 schema + 生成 sessionId，作为 user 消息上下文带给模型，
+  // 并只启用 parse_form_fill 工具。模型据此把字段值暂存并回 sessionId，前端随后弹确认面板落库。
+  let fillContext = ''
+  let agentTools: string[] = []
+  if (fillEnabled.value && fillBizType.value) {
+    try {
+      const fields = await listFormFillFields(fillBizType.value)
+      const sessionId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
+      fillContext =
+        '\n\n[表单代填上下文]\n' +
+        '表单类型 bizType=' + fillBizType.value + '，本次 sessionId=' + sessionId + '\n' +
+        '字段白名单（schema，[{field,type,required,maxLength,label}]）：' + JSON.stringify(fields) + '\n' +
+        '请依据用户指令判断该表单各字段应填的值，调用 parse_form_fill 工具：' +
+        'session_id 用上面的 sessionId，schema 用上面的白名单转成 {字段名:{type,maxLength,required}}，fields 用 {字段名:值}。'
+      agentTools = ['parse_form_fill']
+    } catch {
+      fillContext = ''
+      agentTools = []
+    }
+  }
   // 推入 user 消息；再推入一个空的 assistant 占位，后面流式填充。
   const assistant: ChatMessage = {
     id: ++msgSeq,
@@ -80,7 +157,7 @@ async function send() {
     toolCalls: [],
     streaming: true
   }
-  messages.value.push({ id: ++msgSeq, role: 'user', content: text })
+  messages.value.push({ id: ++msgSeq, role: 'user', content: text + fillContext })
   messages.value.push(assistant)
   input.value = ''
   errorMsg.value = ''
@@ -93,8 +170,8 @@ async function send() {
 
   try {
      await sendAgentMessage(
-       // tools: [] = 不启用任何工具（跳过企业知识库），智能体直连模型作答。
-       { systemPrompt: systemPrompt.value.trim() || undefined, messages: history, tools: [] },
+        // 工具：代填开启时仅启用 parse_form_fill；否则 [] = 直连模型（跳过知识库）。
+        { systemPrompt: systemPrompt.value.trim() || undefined, messages: history, tools: agentTools },
        {
         onMessage: (delta) => {
           assistant.content += delta
@@ -110,6 +187,10 @@ async function send() {
         onToolResult: (e: AgentToolResultEvent) => {
           const tc = assistant.toolCalls!.find((t) => t.id === e.id)
           if (tc) tc.result = e.content
+          const sid = parseSessionIdFromToolResult(e.content)
+          if (sid && fillBizType.value) {
+            pendingSession.value = { sessionId: sid, bizType: fillBizType.value }
+          }
         },
         onError: (msg) => {
           errorMsg.value = msg
@@ -237,7 +318,7 @@ async function saveConfig() {
   }
 }
 
-onMounted(() => loadConfig(true))
+onMounted(() => { loadConfig(true); loadBizTypes() })
 </script>
 
 <template>
@@ -345,6 +426,38 @@ onMounted(() => loadConfig(true))
           </div>
 
           <div class="ws-input-bar">
+          <!-- 表单代填（ADR-M016 P1c）：选表单类型 + 目标记录，发送时把 schema 带给模型；
+               parse_form_fill 暂存并回 sessionId 后，确认面板里点「确认填写」才走守卫落库。 -->
+          <div v-if="fillBizTypes.length" class="ws-fill-bar">
+            <el-switch v-model="fillEnabled" active-text="AI 代填" />
+            <el-select v-model="fillBizType" :disabled="!fillEnabled" style="width: 160px" placeholder="选择表单">
+              <el-option v-for="bt in fillBizTypes" :key="bt" :label="bt" :value="bt" />
+            </el-select>
+            <el-input-number
+              v-model="fillBizId"
+              :disabled="!fillEnabled"
+              :min="1"
+              controls-position="right"
+              placeholder="目标记录 ID"
+              style="width: 150px"
+            />
+          </div>
+
+          <div v-if="pendingSession" class="ws-fill-confirm">
+            <div class="ws-fill-confirm-title">
+              智能体已暂存「{{ pendingSession.bizType }}」表单的字段值（sessionId：{{ pendingSession.sessionId.slice(0, 8) }}…）
+            </div>
+            <div class="ws-fill-confirm-row">
+              请填目标记录 ID 后确认落库：
+              <el-input-number v-model="fillBizId" :min="1" controls-position="right" style="width: 150px" />
+            </div>
+            <div class="ws-fill-confirm-actions">
+              <el-button size="small" type="primary" :loading="applying" @click="confirmFill">确认填写</el-button>
+              <el-button size="small" @click="pendingSession = null">取消</el-button>
+            </div>
+            <pre v-if="applyResult" class="ws-tool-pre">{{ applyResult }}</pre>
+          </div>
+
             <el-input
               v-model="input"
               type="textarea"
@@ -668,6 +781,44 @@ onMounted(() => loadConfig(true))
   border-radius: 8px;
   padding: 6px 12px;
 }
+/* 表单代填（ADR-M016 P1c） */
+.ws-fill-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-lighter);
+}
+.ws-fill-bar .el-select,
+.ws-fill-bar .el-input-number {
+  flex: 0 0 auto;
+}
+.ws-fill-confirm {
+  margin: 8px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 8px;
+  background: var(--el-color-primary-light-9);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ws-fill-confirm-title {
+  font-weight: 600;
+  color: var(--el-color-primary);
+  margin-bottom: 6px;
+}
+.ws-fill-confirm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ws-fill-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .ws-input-bar {
   display: flex;
   gap: 10px;
