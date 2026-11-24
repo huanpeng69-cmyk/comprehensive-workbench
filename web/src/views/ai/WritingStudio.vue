@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { MagicStick, Setting, Link, ChatDotRound } from '@element-plus/icons-vue'
+import { MagicStick, Setting, Link, ChatDotRound, Close, Plus } from '@element-plus/icons-vue'
 import { useSkillLibrary, type SkillItem } from '@/composables/useSkillLibrary'
 import {
   fetchAiConfig,
@@ -23,7 +23,7 @@ import {
 } from '@/api/formFill'
 
 
-const { skills, reset } = useSkillLibrary()
+const { skills, reset, add, remove } = useSkillLibrary()
 
 /* ---------- 表单代填（ADR-M016 P1c）：指令代填 + 确认 + apply 落库 ---------- */
 // 开启代填后，发送消息会把「当前表单的字段 schema + sessionId + 用户指令」带给模型，
@@ -63,6 +63,17 @@ async function onDocFileChange(file: File | null) {
     extracting.value = false
     if (docInput.value) docInput.value.value = '' // 允许重选同名文件
   }
+}
+
+/** 表单类型中文名（下拉与确认面板展示用）。 */
+const bizTypeLabels: Record<string, string> = {
+  employee: '员工花名册',
+  leave: '请假单',
+  notice: '通知公告',
+  salary: '工资明细'
+}
+function bizLabel(bt: string): string {
+  return bizTypeLabels[bt] || bt
 }
 
 async function loadBizTypes() {
@@ -115,9 +126,31 @@ function applyPersona(s: SkillItem) {
   systemPrompt.value = s.prompt
   activePersonaId.value = s.id
 }
+const newPersonaName = ref('')
 function clearPersona() {
   systemPrompt.value = ''
   activePersonaId.value = null
+}
+/** 把当前人设文本存为自定义预设（自定义 + 保存）。 */
+function saveCurrentAsPersona() {
+  const text = systemPrompt.value.trim()
+  if (!text) {
+    ElMessage.warning('人设为空，先写点内容再保存')
+    return
+  }
+  const name = newPersonaName.value.trim() || '自定义人设'
+  add({ name, prompt: text })
+  newPersonaName.value = ''
+  ElMessage.success('已保存为预设「' + name + '」')
+}
+
+/** 删除某个预设人设（含自定义与官方）。 */
+function removePersona(s: SkillItem) {
+  remove(s.id)
+  if (activePersonaId.value === s.id) {
+    activePersonaId.value = null
+  }
+  ElMessage.success('已删除「' + s.name + '」')
 }
 
 /* ---------- 对话 ---------- */
@@ -399,10 +432,15 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
               >
                 <el-icon v-if="activePersonaId === s.id"><MagicStick /></el-icon>
                 {{ s.name }}
+                <el-icon v-if="skills.length > 1" class="ws-chip-del" @click.stop="removePersona(s)"><Close /></el-icon>
               </span>
             </div>
             <el-button size="small" text @click="clearPersona">清空人设</el-button>
             <el-button size="small" text @click="reset">恢复默认</el-button>
+            <div class="ws-persona-save">
+              <el-input v-model="newPersonaName" size="small" placeholder="给自定义人设起个名" style="width: 150px" />
+              <el-button size="small" text type="primary" @click="saveCurrentAsPersona"><el-icon><Plus /></el-icon>保存当前人设</el-button>
+            </div>
           </div>
           <p class="ws-hint">
             密钥保存在服务端、浏览器不接触；兼容任意 OpenAI 兼容接口；当前来源：{{
@@ -413,7 +451,6 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
                 : '未配置'
             }}
           </p>
-          <p class="ws-hint">智能体可调用「检索企业知识库」等工具获取事实依据（需知识库已启动）。</p>
         </div>
 
         <!-- 右：对话 -->
@@ -460,19 +497,17 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
             <div v-if="errorMsg" class="ws-error-bar">{{ errorMsg }}</div>
           </div>
 
-          <div class="ws-input-bar">
           <!-- 表单代填（ADR-M016 P1c）：选表单类型 + 目标记录，发送时把 schema 带给模型；
                parse_form_fill 暂存并回 sessionId 后，确认面板里点「确认填写」才走守卫落库。 -->
           <div v-if="fillBizTypes.length" class="ws-fill-bar">
             <el-switch v-model="fillEnabled" active-text="AI 代填" />
-            <el-select v-model="fillBizType" :disabled="!fillEnabled" style="width: 160px" placeholder="选择表单">
-              <el-option v-for="bt in fillBizTypes" :key="bt" :label="bt" :value="bt" />
+            <el-select v-model="fillBizType" :disabled="!fillEnabled" placeholder="选择表单">
+              <el-option v-for="bt in fillBizTypes" :key="bt" :label="bizLabel(bt)" :value="bt" />
             </el-select>
             <el-input
               v-model="fillBizId"
               :disabled="!fillEnabled"
               placeholder="目标记录 ID（如 2024-01-张三）"
-              style="width: 220px"
             />
             <el-button :disabled="!fillEnabled" :loading="extracting" @click="pickDoc">
               {{ docText ? '重新上传文档' : '上传文档（代填依据）' }}
@@ -486,16 +521,15 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
               :disabled="!fillEnabled"
               @change="onDocFileChange(($event.target as HTMLInputElement).files?.[0] ?? null)"
             />
-            />
           </div>
 
           <div v-if="pendingSession" class="ws-fill-confirm">
             <div class="ws-fill-confirm-title">
-              智能体已暂存「{{ pendingSession.bizType }}」表单的字段值（sessionId：{{ pendingSession.sessionId.slice(0, 8) }}…）
+              智能体已暂存「{{ bizLabel(pendingSession.bizType) }}」表单的字段值（sessionId：{{ pendingSession.sessionId.slice(0, 8) }}…）
             </div>
             <div class="ws-fill-confirm-row">
               请填目标记录 ID 后确认落库：
-              <el-input v-model="fillBizId" placeholder="目标记录 ID（如 2024-01-张三）" style="width: 220px" />
+              <el-input v-model="fillBizId" placeholder="目标记录 ID（如 2024-01-张三）" />
             </div>
             <div class="ws-fill-confirm-actions">
               <el-button size="small" type="primary" :loading="applying" @click="confirmFill">确认填写</el-button>
@@ -504,6 +538,7 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
             <pre v-if="applyResult" class="ws-tool-pre">{{ applyResult }}</pre>
           </div>
 
+            <div class="ws-input-bar">
             <el-input
               v-model="input"
               type="textarea"
@@ -676,6 +711,22 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
   border-color: var(--sunrise-gold, #c9974a);
   color: #fff;
 }
+.ws-chip-del {
+  font-size: 11px;
+  opacity: 0.55;
+  border-radius: 50%;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.ws-chip-del:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.12);
+}
+.ws-persona-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
 .ws-hint {
   margin: 0;
   font-size: 11.5px;
@@ -830,14 +881,22 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
 /* 表单代填（ADR-M016 P1c） */
 .ws-fill-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 8px 14px;
   border-top: 1px solid var(--el-border-color-lighter);
   background: var(--el-fill-color-lighter);
 }
-.ws-fill-bar .el-select,
-.ws-fill-bar .el-input-number {
+.ws-fill-bar .el-select {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.ws-fill-bar .el-input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.ws-fill-bar .el-button {
   flex: 0 0 auto;
 }
 .ws-fill-confirm {
