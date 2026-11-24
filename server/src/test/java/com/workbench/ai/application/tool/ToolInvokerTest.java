@@ -212,6 +212,33 @@ class ToolInvokerTest {
     assertEquals(1, tool.calls());
   }
 
+  @Test
+  void writeToolWithoutGrantIsRejected() {
+    // ADR-M015：声明为写类、但写入资源未登记在授权白名单时，必须拒绝，绝不执行。
+    // P0 阶段白名单为空集，因此任何写类工具当前都跑不通——这是期望状态。
+    StubTool tool = new StubTool("t_writer").withReadOnly(false).withWritesResource("form:fill");
+
+    String result = invoker.invoke(caller(Set.of()), tool, "{}", Map.of(), new AtomicBoolean(false));
+
+    assertTrue(result.startsWith("【无权限】"), "实际：" + result);
+    assertTrue(result.contains("写操作未授权"), "拒绝原因要说明是写授权缺失，实际：" + result);
+    assertEquals(0, tool.calls(), "未授权写工具根本不能被执行");
+    verify(auditService).denied(eq("alice"), eq("AI_TOOL_CALL"), eq("AI_TOOL"), eq("t_writer"),
+        contains("写操作未授权"), eq("403"));
+  }
+
+  @Test
+  void writeToolWithoutResourceDeclaredIsRejected() {
+    // ADR-M015：写类工具漏声明写入资源（writesResource 为 null）同样拒绝——把漏声明变成跑不通而非越权。
+    StubTool tool = new StubTool("t_writer_null").withReadOnly(false);
+
+    String result = invoker.invoke(caller(Set.of()), tool, "{}", Map.of(), new AtomicBoolean(false));
+
+    assertTrue(result.startsWith("【无权限】"), "实际：" + result);
+    assertTrue(result.contains("未声明"), "要明确指出写入资源未声明，实际：" + result);
+    assertEquals(0, tool.calls());
+  }
+
   /** 可配置的桩工具：把各用例的差异（超时/抛异常/要求角色/返回 null）集中在一处。 */
   private static final class StubTool implements AgentTool {
 
@@ -225,10 +252,24 @@ class ToolInvokerTest {
     private boolean nullResult;
     /** 默认 false：多数用例考的是超时/审计/角色，不该被项目范围判定拦住。 */
     private boolean needsProjectScope;
+    /** 写类工具开关 + 写入资源码（ADR-M015 授权判定用）。默认只读，不声明写入资源。 */
+    private boolean readOnly = true;
+    private String writesResource;
+
+    StubTool withReadOnly(boolean value) {
+      this.readOnly = value;
+      return this;
+    }
+
+    StubTool withWritesResource(String resource) {
+      this.writesResource = resource;
+      return this;
+    }
 
     StubTool(String name) {
       this.name = name;
     }
+
 
     StubTool withRequiredRoles(Set<String> roles) {
       this.requiredRoles = roles;
@@ -297,6 +338,17 @@ class ToolInvokerTest {
     public boolean needsProjectScope() {
       return needsProjectScope;
     }
+
+    @Override
+    public boolean readOnly() {
+      return readOnly;
+    }
+
+    @Override
+    public String writesResource() {
+      return writesResource;
+    }
+
 
     @Override
     public String execute(Map<String, Object> args) {

@@ -51,6 +51,20 @@ public class ToolInvoker {
   /** 审计目标类型：所有工具记录统一为 AI_TOOL，targetId 才是工具名。 */
   static final String TARGET_TYPE = "AI_TOOL";
 
+  /**
+   * 显式授权可写的资源码白名单（ADR-M015：写操作必须显式授权）。
+   *
+   * <p>工具声明 {@code readOnly() == false} 时，只有它的 {@link AgentTool#writesResource()}
+   * 恰好出现在这里才允许执行；未登记或声明为空一律拒绝。空集意味着「当前没有任何写工具被授权」，
+   * 这是 P0 阶段的正确状态——列表往这里加，必须在一个说清业务后果的提交里加，
+   * 不允许为了让某个工具跑通而顺手补上。</p>
+   *
+   * <p>为什么用白名单资源码而不是布尔开关：参见 {@link AgentTool#writesResource()} 的说明，
+   * 开关漏改会静默放行，字符串未登记会显式拒绝。</p>
+   */
+  static final Set<String> AUTHORIZED_WRITE_RESOURCES = Set.of();
+
+
   /** 与 AgentService 的流式线程池对齐：8 个 Agent 线程各占一个工具槽，排队时间不会算进工具超时。 */
   private static final int WORKER_THREADS = 8;
   private static final int QUEUE_CAPACITY = 64;
@@ -108,6 +122,20 @@ public class ToolInvoker {
       return "【已取消】客户端已断开，工具 " + name + " 未执行。";
     }
 
+    // 写类工具必须显式授权（ADR-M015）。放在角色/项目范围判定之前：写权限是更外层的门槛，
+    // 角色够但没授权写，同样不能落库；且授权缺失属于部署配置问题，应在审计里单独可区分。
+    if (!tool.readOnly()) {
+      String resource = tool.writesResource();
+      if (resource == null || !AUTHORIZED_WRITE_RESOURCES.contains(resource)) {
+        String grantDetail = "写操作未授权：工具声明为写类，写入资源=「"
+            + (resource == null ? "未声明" : resource) + "」，未登记在授权白名单 "
+            + AUTHORIZED_WRITE_RESOURCES;
+        auditSafely(() -> auditService.denied(username, ACTION_CALL, TARGET_TYPE, name,
+            grantDetail + "。参数=" + summary, "403"));
+        return "【无权限】当前账号无权调用工具 " + name + "（" + grantDetail + "）。";
+      }
+    }
+
     Set<String> requiredRoles = tool.requiredRoles();
     Set<String> roles = caller == null ? Set.of() : caller.roles();
     if (requiredRoles != null && !requiredRoles.isEmpty()
@@ -163,7 +191,9 @@ public class ToolInvoker {
       }
       auditSafely(() -> auditService.log(username, ACTION_RESULT, TARGET_TYPE, name,
           "OK，耗时=" + elapsedMs(startNanos) + "ms，输出 " + result.length() + " 字符（不记录正文）。"));
-      return result;
+      // ADR-M015 注入预算：按工具声明的结果上限截断后再回灌给模型。不截断会让「生成表单值」
+      // 这类工具把整包字段值内联进上下文，逐条挤爆窗口；截断后的说明放在审计里，模型仍可见结果。
+      return truncate(result, tool.resultMaxChars());
     } catch (TimeoutException ex) {
       future.cancel(true);
       auditSafely(() -> auditService.failed(username, ACTION_RESULT, TARGET_TYPE, name,
