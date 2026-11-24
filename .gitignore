@@ -67,6 +67,10 @@ server/backup-*.dump
 
 # ===== 运行/调试残留（含 token、截图、临时产物）=====
 server/logs.*
+# 附件盘：AttachmentService 默认落盘目录（WORKBENCH_FILE_ROOT 缺省 ./uploads，
+# 相对后端工作目录即 server/uploads）。上传的是员工随访表、工资表、慰问金佐证等
+# 真实业务材料，与 backup/ 同级保密要求，绝不入库。改盘只改环境变量，不要改这一行。
+server/uploads/
 login_*.json
 Temp/
 .pi/
