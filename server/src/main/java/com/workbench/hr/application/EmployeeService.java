@@ -86,6 +86,20 @@ public class EmployeeService {
     return saved;
   }
 
+  /**
+   * 取一条员工记录并做写前数据范围校验，供表单代填（FormAdapter）做合并基底。
+   *
+   * <p>代填 update 是全字段覆盖（copyEditableFields），若 adapter 只传代填字段会把其余字段
+   * 清空。因此 adapter 必须先经本方法拿到现有记录（已过 assertCanModify 守卫），用它做基底、
+   * 用代填值覆盖后再调 {@link #update}。本方法不直接暴露给前端 Controller（仅 FormAdapter 使用）。</p>
+   */
+  public Employee findForUpdate(Long id) {
+    Employee existing = employeeRepository.findById(id)
+        .orElseThrow(() -> new IllegalArgumentException("员工不存在：" + id));
+    assertCanModify(existing);
+    return existing;
+  }
+
   @Transactional
   public void delete(Long id) {
     Employee existing = employeeRepository.findById(id)
