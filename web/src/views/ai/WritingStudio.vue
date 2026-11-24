@@ -46,7 +46,8 @@ function pickDoc() {
   docInput.value?.click()
 }
 
-async function onDocFileChange(file: File | null) {
+async function onDocFileChange(ev: Event) {
+  const file: File | null = (ev.target as HTMLInputElement | null)?.files?.[0] ?? null
   if (!file) return
   extracting.value = true
   docText.value = ''
@@ -519,7 +520,7 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
               accept=".txt,.md,.csv,.docx,.xlsx,.pdf"
               style="display: none"
               :disabled="!fillEnabled"
-              @change="onDocFileChange(($event.target as HTMLInputElement).files?.[0] ?? null)"
+            @change="onDocFileChange($event)"
             />
           </div>
 

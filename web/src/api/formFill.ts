@@ -69,9 +69,14 @@ function readExtractResponse(
 export async function extractDocument(file: File): Promise<ExtractedDocument> {
   const form = new FormData()
   form.append('file', file)
+  // multipart：必须让浏览器自己生成带 boundary 的 Content-Type。
+  // buildHeaders 会硬编码 application/json（或空串），两者都会让 Spring 判定
+  // 「not a multipart request」→ 500。故取出鉴权头后删掉 Content-Type。
+  const headers = buildHeaders()
+  delete (headers as Record<string, string>)['Content-Type']
   const res = await fetch('/api/ai/form-fill/extract', {
     method: 'POST',
-    headers: buildHeaders({ 'Content-Type': '' }),
+    headers,
     body: form
   })
   const body = (await res.json().catch(() => null)) as
