@@ -31,7 +31,7 @@ const { skills, reset } = useSkillLibrary()
 const fillEnabled = ref(false)
 const fillBizTypes = ref<string[]>([])
 const fillBizType = ref('')
-const fillBizId = ref<number | null>(null)
+const fillBizId = ref<string>('') // 目标记录 id（string：数值型 id 的字符串形式；工资为 ${month}-）
 const pendingSession = ref<{ sessionId: string; bizType: string } | null>(null)
 const applyResult = ref<string | null>(null)
 const applying = ref(false)
@@ -80,7 +80,7 @@ async function confirmFill() {
     ElMessage.warning('请先选择要代填的表单')
     return
   }
-  if (!fillBizId.value || fillBizId.value <= 0) {
+  if (!fillBizId.value.trim()) {
     ElMessage.warning('请填写目标记录 ID')
     return
   }
@@ -468,14 +468,12 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
             <el-select v-model="fillBizType" :disabled="!fillEnabled" style="width: 160px" placeholder="选择表单">
               <el-option v-for="bt in fillBizTypes" :key="bt" :label="bt" :value="bt" />
             </el-select>
-            <el-input-number
+            <el-input
               v-model="fillBizId"
               :disabled="!fillEnabled"
-              :min="1"
-              controls-position="right"
-              placeholder="目标记录 ID"
-              style="width: 150px"
-              />
+              placeholder="目标记录 ID（如 2024-01-张三）"
+              style="width: 220px"
+            />
             <el-button :disabled="!fillEnabled" :loading="extracting" @click="pickDoc">
               {{ docText ? '重新上传文档' : '上传文档（代填依据）' }}
             </el-button>
@@ -497,7 +495,7 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
             </div>
             <div class="ws-fill-confirm-row">
               请填目标记录 ID 后确认落库：
-              <el-input-number v-model="fillBizId" :min="1" controls-position="right" style="width: 150px" />
+              <el-input v-model="fillBizId" placeholder="目标记录 ID（如 2024-01-张三）" style="width: 220px" />
             </div>
             <div class="ws-fill-confirm-actions">
               <el-button size="small" type="primary" :loading="applying" @click="confirmFill">确认填写</el-button>

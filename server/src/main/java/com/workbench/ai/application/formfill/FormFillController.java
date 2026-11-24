@@ -93,7 +93,7 @@ public class FormFillController {
   }
 
   /** apply 请求体：sessionId（一次性）+ 业务类型 + 目标记录 id。 */
-  public record ApplyRequest(String sessionId, String bizType, Long bizId) {
+  public record ApplyRequest(String sessionId, String bizType, String bizId) {
   }
 
   /** 文档提取结果：原始文件名 + 格式 + 正文 + 字符数。 */

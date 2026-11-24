@@ -37,14 +37,14 @@ public class NoticeFormAdapter implements FormAdapter {
   }
 
   @Override
-  public Object loadForWrite(Long bizId) {
+  public Object loadForWrite(String bizId) {
     // 返回现有记录快照（已过本单位守卫），applyValues 用作合并基底。
-    return noticeService.findForUpdate(bizId);
+    return noticeService.findForUpdate(Long.valueOf(bizId));
   }
 
   @Override
-  public Object applyValues(Long bizId, Map<String, Object> fields) {
-    Notice base = noticeService.findForUpdate(bizId); // 已过守卫
+  public Object applyValues(String bizId, Map<String, Object> fields) {
+    Notice base = noticeService.findForUpdate(Long.valueOf(bizId)); // 已过守卫
     Notice patch = new Notice();
     if (fields.containsKey("title")) {
       patch.setTitle(asString(fields.get("title")));
@@ -62,7 +62,7 @@ public class NoticeFormAdapter implements FormAdapter {
     if (fields.containsKey("content")) {
       patch.setContent(asString(fields.get("content")));
     }
-    return noticeService.update(bizId, patch);
+    return noticeService.update(Long.valueOf(bizId), patch);
   }
 
   private static String asString(Object o) {

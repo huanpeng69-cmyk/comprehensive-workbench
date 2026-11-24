@@ -39,7 +39,7 @@ public class LeaveFormAdapter implements FormAdapter {
   }
 
   @Override
-  public Object loadForWrite(Long bizId) {
+  public Object loadForWrite(String bizId) {
     // LeaveService 没有单独的 findById 暴露；update 内部取记录并校验。
     // 这里无法直接拿记录做快照，改为依赖 update 的 assertCanModify 守卫 + 事务回滚。
     // 返回一个占位快照（bizId 作为一致性标记），无权限时 update 会抛异常。
@@ -47,7 +47,7 @@ public class LeaveFormAdapter implements FormAdapter {
   }
 
   @Override
-  public Object applyValues(Long bizId, Map<String, Object> fields) {
+  public Object applyValues(String bizId, Map<String, Object> fields) {
     // 用 fieldSpecs 映射：构造一条「待更新的请假」，只含可填字段。
     // LeaveService.update 只覆盖 leaveType/startDate/endDate/days/reason，
     // 其余字段（applicant/companyId 等）不受影响。
@@ -57,7 +57,7 @@ public class LeaveFormAdapter implements FormAdapter {
     patch.setEndDate(asString(fields.get("end_date")));
     patch.setReason(asString(fields.get("reason")));
     // days 由 LeaveService 按日期自动算；不直接填，避免与日期不一致。
-    LeaveVo vo = leaveService.update(bizId, patch);
+    LeaveVo vo = leaveService.update(Long.valueOf(bizId), patch);
     return vo;
   }
 

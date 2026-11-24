@@ -42,20 +42,20 @@ class FormFillApplyServiceTest {
   @Test
   void validApplyConsumesAndPersists() {
     store.put("sess-ok", fields());
-    when(adapter.loadForWrite(1L)).thenReturn("leave:1");
-    when(adapter.applyValues(eq(1L), any())).thenReturn("applied-leave");
+    when(adapter.loadForWrite("1")).thenReturn("leave:1");
+    when(adapter.applyValues(eq("1"), any())).thenReturn("applied-leave");
 
-    Object result = service.apply("sess-ok", "leave", 1L);
+    Object result = service.apply("sess-ok", "leave", "1");
 
     assertEquals("applied-leave", result);
     // 一次性消费：二次 apply 同一 id 必须失败（防重放）。
-    assertThrows(IllegalArgumentException.class, () -> service.apply("sess-ok", "leave", 1L));
+    assertThrows(IllegalArgumentException.class, () -> service.apply("sess-ok", "leave", "1"));
   }
 
   @Test
   void unknownSessionIdIsRejectedAndNeverPersists() {
     IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-        () -> service.apply("no-such-session", "leave", 1L));
+        () -> service.apply("no-such-session", "leave", "1"));
 
     assertTrue(ex.getMessage().contains("不存在"), "实际：" + ex.getMessage());
     verify(adapter, never()).loadForWrite(any());
@@ -64,14 +64,14 @@ class FormFillApplyServiceTest {
 
   @Test
   void blankSessionIdIsRejected() {
-    assertThrows(IllegalArgumentException.class, () -> service.apply("  ", "leave", 1L));
+    assertThrows(IllegalArgumentException.class, () -> service.apply("  ", "leave", "1"));
     verify(adapter, never()).loadForWrite(any());
   }
 
   @Test
   void unknownBizTypeIsRejected() {
     store.put("sess-biz", fields());
-    assertThrows(IllegalArgumentException.class, () -> service.apply("sess-biz", "salary", 1L));
+    assertThrows(IllegalArgumentException.class, () -> service.apply("sess-biz", "salary", "1"));
     verify(adapter, never()).applyValues(any(), any());
   }
 
@@ -86,18 +86,18 @@ class FormFillApplyServiceTest {
   void viewPermissionDeniedStopsBeforePersist() {
     // loadForWrite 抛异常 = 无视图权限/记录不存在：不得落库。
     store.put("sess-deny", fields());
-    when(adapter.loadForWrite(99L)).thenThrow(new IllegalArgumentException("请假记录不存在：99"));
+    when(adapter.loadForWrite("99")).thenThrow(new IllegalArgumentException("请假记录不存在：99"));
 
-    assertThrows(IllegalArgumentException.class, () -> service.apply("sess-deny", "leave", 99L));
+    assertThrows(IllegalArgumentException.class, () -> service.apply("sess-deny", "leave", "99"));
     verify(adapter, never()).applyValues(any(), any());
   }
 
   @Test
   void nullApplyResultRollsBack() {
     store.put("sess-null", fields());
-    when(adapter.loadForWrite(1L)).thenReturn("leave:1");
+    when(adapter.loadForWrite("1")).thenReturn("leave:1");
     when(adapter.applyValues(any(), any())).thenReturn(null);
 
-    assertThrows(IllegalStateException.class, () -> service.apply("sess-null", "leave", 1L));
+    assertThrows(IllegalStateException.class, () -> service.apply("sess-null", "leave", "1"));
   }
 }

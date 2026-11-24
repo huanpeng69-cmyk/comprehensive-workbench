@@ -134,6 +134,20 @@ public class SalaryService {
     auditService.log("SALARY_MONTH_DELETE", "SALARY", month, "删除工资月度数据 " + month);
   }
 
+  /**
+   * 按 recordId 取工资记录并做数据范围校验（供 FormAdapter 做合并基底，不暴露给前端）。
+   *
+   * <p>recordId 约定为 {@code ${month}-${name}}，month 取前 7 位。守卫与其它写路径一致。</p>
+   */
+  @Transactional(readOnly = true)
+  public SalaryRecord findForUpdate(String recordId) {
+    assertCompanyScope("查看工资明细");
+    Long companyId = writeOwnershipResolver.requireCompanyId(null, "SALARY", "查看工资明细");
+    String month = recordId.substring(0, 7);
+    return recordRepository.findByCompanyIdAndMonthAndId(companyId, month, recordId)
+        .orElseThrow(() -> new IllegalArgumentException("工资记录不存在：" + recordId));
+  }
+
   @Transactional
   public SalaryRecord updateRecord(String month, String recordId, SalaryRecord incoming) {
     assertCompanyScope("修改工资明细");

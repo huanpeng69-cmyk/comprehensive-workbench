@@ -8,10 +8,11 @@ import { get, post, buildHeaders } from './http'
  */
 
 /** apply 请求：sessionId（一次性）+ 业务类型 + 目标记录 id。 */
+/** apply 请求：sessionId（一次性）+ 业务类型 + 目标记录 id（string；工资 recordId=${month}-，其它为数值型 id 的字符串形式）。 */
 export interface FormFillApplyRequest {
   sessionId: string
   bizType: string
-  bizId: number
+  bizId: string
 }
 
 /** 提交一次代填：把解析阶段暂存的值应用到目标业务记录。 */

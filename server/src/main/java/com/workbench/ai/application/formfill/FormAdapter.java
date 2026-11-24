@@ -9,9 +9,9 @@ import java.util.Map;
  * <p>每个可被智能体代填的业务表单实现一个 {@link FormAdapter}，声明三件事：</p>
  * <ol>
  *   <li><b>可填字段白名单</b>（{@link #fieldSpecs()}）——模型只能产出这些字段的值；</li>
- *   <li><b>目标记录视图权限 + 快照</b>（{@link #loadForWrite(Long)}）——按 bizId 取记录，<b>复用
+ *   <li><b>目标记录视图权限 + 快照</b>（{@link #loadForWrite(String)}）——按 bizId 取记录，<b>复用
  *       各业务 Service 现有的数据范围守卫</b>（单位 + 项目部两级），无权限/不存在抛异常；</li>
- *   <li><b>真正落库</b>（{@link #applyValues(Long, Map)}）——把代填值通过<b>既有写路径</b>
+ *   <li><b>真正落库</b>（{@link #applyValues(String, Map)}）——把代填值通过<b>既有写路径</b>
  *       （如 {@code LeaveService.update} / {@code EmployeeService.update}）落库，不绕过任何权限守卫。</li>
  * </ol>
  *
@@ -41,7 +41,7 @@ public interface FormAdapter {
    *
    * @return 当前记录快照（任意可哈希对象，用于回滚对比）；必须非 null
    */
-  Object loadForWrite(Long bizId);
+  Object loadForWrite(String bizId);
 
   /**
    * 把代填值应用到 bizId 记录并<b>通过既有写路径落库</b>。
@@ -51,5 +51,5 @@ public interface FormAdapter {
    *
    * @return 落库后的结果（VO / 实体），供前端确认
    */
-  Object applyValues(Long bizId, Map<String, Object> fields);
+  Object applyValues(String bizId, Map<String, Object> fields);
 }

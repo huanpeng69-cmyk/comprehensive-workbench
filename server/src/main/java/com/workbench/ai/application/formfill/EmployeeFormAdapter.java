@@ -41,14 +41,14 @@ public class EmployeeFormAdapter implements FormAdapter {
   }
 
   @Override
-  public Object loadForWrite(Long bizId) {
+  public Object loadForWrite(String bizId) {
     // 返回现有记录快照（已过数据范围守卫），applyValues 用作合并基底。
-    return employeeService.findForUpdate(bizId);
+    return employeeService.findForUpdate(Long.valueOf(bizId));
   }
 
   @Override
-  public Object applyValues(Long bizId, Map<String, Object> fields) {
-    Employee base = employeeService.findForUpdate(bizId); // 已过守卫
+  public Object applyValues(String bizId, Map<String, Object> fields) {
+    Employee base = employeeService.findForUpdate(Long.valueOf(bizId)); // 已过守卫
     // 用代填值覆盖基底；未出现的字段保留原值（避免全字段覆盖清空）。
     if (fields.containsKey("name")) {
       base.setName(asString(fields.get("name")));
@@ -68,7 +68,7 @@ public class EmployeeFormAdapter implements FormAdapter {
     if (fields.containsKey("employment_type")) {
       base.setEmploymentType(asString(fields.get("employment_type")));
     }
-    return employeeService.update(bizId, base);
+    return employeeService.update(Long.valueOf(bizId), base);
   }
 
   private static String asString(Object o) {

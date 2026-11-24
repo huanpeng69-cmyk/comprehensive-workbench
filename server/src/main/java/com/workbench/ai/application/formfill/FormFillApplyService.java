@@ -40,7 +40,7 @@ public class FormFillApplyService {
    * @throws IllegalArgumentException sessionId 不存在/已消费、未知 bizType、bizId 无权限或不存在
    */
   @Transactional
-  public Object apply(String sessionId, String bizType, Long bizId) {
+  public Object apply(String sessionId, String bizType, String bizId) {
     if (sessionId == null || sessionId.isBlank()) {
       throw new IllegalArgumentException("sessionId 不能为空");
     }
@@ -54,7 +54,7 @@ public class FormFillApplyService {
     if (adapter == null) {
       throw new IllegalArgumentException("未知的表单类型：" + bizType + "（已注册：" + registry.allBizTypes() + "）");
     }
-    if (bizId == null) {
+    if (bizId == null || bizId.isBlank()) {
       throw new IllegalArgumentException("bizId 不能为空");
     }
 
