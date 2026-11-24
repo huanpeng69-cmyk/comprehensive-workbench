@@ -10,6 +10,7 @@ import { leaveDaysByKind } from '@/stores/leave'
 import { parseSalaryXlsx } from '@/utils/salaryExcel'
 import { salaryVal, isFormula, money, insuranceTotal } from '@/utils/salary'
 import { gradeStandards, ensureSeed, persistStandards, getStandard, addStandard, removeStandard, gradeList } from '@/utils/salaryGradeStandard'
+import { useSalaryFormFill } from '@/composables/useSalaryFormFill'
 
 const store = useSalaryStore()
 const rosterStore = useRosterStore()
@@ -211,6 +212,21 @@ const GROUPS: { title: string; fields: (keyof SalaryRecord)[] }[] = [
   { title: '其他扣除与专项附加', fields: ['otherDeduct', 'leaveDeduct', 'childEdu', 'continuingEdu', 'housingLoan', 'housingRent', 'elderlyCare', 'infantCare'] },
   { title: '附列', fields: ['monthPerf', 'unionFee'] }
 ]
+
+/** 按公式代填（ADR-M016 P1d，路 B）：读数据 → evalFormula 算 dueTotal/netTotal → 写回落库。 */
+async function onFillByFormula(row: SalaryRecord) {
+  if (!activeMonth.value) {
+    ElMessage.warning('请先选择工资月份')
+    return
+  }
+  const fill = useSalaryFormFill()
+  try {
+    const v = await fill.fillByFormula(activeMonth.value, row)
+    ElMessage.success('已按公式代填：应领 ' + money(v.dueTotal) + '，实领 ' + money(v.netTotal))
+  } catch (e: unknown) {
+    ElMessage.error(e instanceof Error ? e.message : '代填失败')
+  }
+}
 
 function openEdit(row: SalaryRecord) {
   dialogMode.value = 'edit'
@@ -518,7 +534,7 @@ function onRemoveGrade(g: string) {
           <el-table-column label="月度绩效总数" width="110">
             <template #default="{ row }">{{ money(salaryVal(row as any, 'totalPerf' as any)) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="120" fixed="right">
+          <el-table-column label="操作" width="170" fixed="right">
             <template #default="{ row }">
               <el-button link type="warning" size="small" @click="openPerfEdit(row as PerfRecord)">编辑</el-button>
               <el-button link type="danger" size="small" @click="onRemovePerf(row as PerfRecord)">删除</el-button>
@@ -605,9 +621,10 @@ function onRemoveGrade(g: string) {
               <el-tag v-else type="success" size="small">一致</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="120" fixed="right">
+          <el-table-column label="操作" width="170" fixed="right">
             <template #default="{ row }">
               <el-button link type="warning" size="small" @click="openEdit(row as SalaryRecord)">编辑</el-button>
+              <el-button link type="primary" size="small" @click="onFillByFormula(row as SalaryRecord)">按公式代填</el-button>
               <el-button link type="danger" size="small" @click="onRemoveSalary(row as SalaryRecord)">删除</el-button>
             </template>
           </el-table-column>
