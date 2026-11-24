@@ -20,6 +20,12 @@ spring:
       host: localhost
       port: 6379
       password: ${WORKBENCH_REDIS_PASSWORD:}
+  servlet:
+    multipart:
+      # 文档提取上传上限（ADR-M016 P1c-2），与 DocumentExtractService.MAX_FILE_BYTES=10MB 对齐
+      max-file-size: 10MB
+      max-request-size: 12MB
+
 
 server:
   # 8080 已被同机其它项目（AI 视频平台 fusion-nginx）占用，工作台后端改用 8081。

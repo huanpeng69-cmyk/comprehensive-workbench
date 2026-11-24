@@ -105,6 +105,15 @@
       <artifactId>postgresql</artifactId>
       <scope>test</scope>
     </dependency>
+
+    <!-- PDF 文本提取（ADR-M016 P1c-2）：仅用于「上传文档自动填充」的只读解析。
+         docx/xlsx 是 zip+XML，走 JDK 自带 java.util.zip 即可，不引入 POI。 -->
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>2.0.30</version>
+    </dependency>
+
   </dependencies>
 
   <build>
