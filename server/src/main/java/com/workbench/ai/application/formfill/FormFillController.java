@@ -81,6 +81,13 @@ public class FormFillController {
     return Result.success(adapter.fieldSpecs());
   }
 
+  /** 列出已注册的可代填表单类型（供前端渲染「哪些表单可 AI 代填」）。 */
+  @PreAuthorize(Permissions.HAS_AI_AGENT_USE)
+  @GetMapping("/biz-types")
+  public Result<List<String>> bizTypes() {
+    return Result.success(formAdapterRegistry.allBizTypes());
+  }
+
   private static String extensionOf(String fileName) {
     if (fileName == null) {
       return "";
