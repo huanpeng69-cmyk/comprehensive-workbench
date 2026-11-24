@@ -15,6 +15,7 @@ import {
 } from '@/api/aiWriting'
 import {
   applyFormFill,
+  extractDocument,
   listFormFillBizTypes,
   listFormFillFields,
   parseSessionIdFromToolResult,
@@ -34,6 +35,35 @@ const fillBizId = ref<number | null>(null)
 const pendingSession = ref<{ sessionId: string; bizType: string } | null>(null)
 const applyResult = ref<string | null>(null)
 const applying = ref(false)
+
+/* 上传文档自动填充（P1c-4）：文档正文作为填充依据注入 user 上下文，模型据此填字段值。 */
+const docName = ref('')
+const docText = ref('')
+const extracting = ref(false)
+const docInput = ref<HTMLInputElement | null>(null)
+
+function pickDoc() {
+  docInput.value?.click()
+}
+
+async function onDocFileChange(file: File | null) {
+  if (!file) return
+  extracting.value = true
+  docText.value = ''
+  docName.value = file.name
+  try {
+    const doc = await extractDocument(file)
+    docText.value = doc.text
+    ElMessage.success('文档已读取，将作为代填依据')
+  } catch (e: unknown) {
+    docText.value = ''
+    docName.value = ''
+    ElMessage.error(e instanceof Error ? e.message : '文档读取失败')
+  } finally {
+    extracting.value = false
+    if (docInput.value) docInput.value.value = '' // 允许重选同名文件
+  }
+}
 
 async function loadBizTypes() {
   try {
@@ -143,6 +173,11 @@ async function send() {
         '字段白名单（schema，[{field,type,required,maxLength,label}]）：' + JSON.stringify(fields) + '\n' +
         '请依据用户指令判断该表单各字段应填的值，调用 parse_form_fill 工具：' +
         'session_id 用上面的 sessionId，schema 用上面的白名单转成 {字段名:{type,maxLength,required}}，fields 用 {字段名:值}。'
+      if (docText.value) {
+        fillContext +=
+          '\n\n[文档参考内容] 以下是用户上传的文档正文，请从中提取并填充上述表单字段的值：\n' +
+          docText.value
+      }
       agentTools = ['parse_form_fill']
     } catch {
       fillContext = ''
@@ -440,6 +475,19 @@ onMounted(() => { loadConfig(true); loadBizTypes() })
               controls-position="right"
               placeholder="目标记录 ID"
               style="width: 150px"
+              />
+            <el-button :disabled="!fillEnabled" :loading="extracting" @click="pickDoc">
+              {{ docText ? '重新上传文档' : '上传文档（代填依据）' }}
+            </el-button>
+            <span v-if="docText" class="ws-fill-doc">{{ docName }}（{{ docText.length }} 字）</span>
+            <input
+              ref="docInput"
+              type="file"
+              accept=".txt,.md,.csv,.docx,.xlsx,.pdf"
+              style="display: none"
+              :disabled="!fillEnabled"
+              @change="onDocFileChange(($event.target as HTMLInputElement).files?.[0] ?? null)"
+            />
             />
           </div>
 
