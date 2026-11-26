@@ -92,6 +92,28 @@ export async function parseSalaryXlsx(
   const perf: PerfRecord[] = []
   const skipped: string[] = []
 
+  // 预扫描：同一份表里「单位：」可能重名（如城建表也写「综合管理部」），
+  // 或研发表写「研发项目：xxx」。单位名重复/缺失时回退用 sheet 名，避免两个部门被合并。
+  const unitCount = new Map<string, number>()
+  for (const sheetName of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: false, defval: '' }) as string[][]
+    if (!rows.length) continue
+    const isDept = rows.some((r) => {
+      const cells = r.map((c) => String(c).replace(/\s/g, ''))
+      return cells.some((c) => c.startsWith('姓')) && cells.includes('应领工资额')
+    })
+    if (!isDept) continue
+    if (sheetName.includes('汇总')) continue
+    const u = pickDepartment(rows)
+    if (u) unitCount.set(u, (unitCount.get(u) || 0) + 1)
+  }
+  /** 部门显示名：单位名唯一时用单位名，重名/缺失时回退 sheet 名。 */
+  const deptNameFor = (sheetName: string, rows: string[][]): string => {
+    const unit = pickDepartment(rows)
+    if (!unit) return sheetName
+    return (unitCount.get(unit) || 0) > 1 ? sheetName : unit
+  }
+
   for (const sheetName of wb.SheetNames) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: false, defval: '' }) as string[][]
     if (!rows.length) continue
@@ -103,7 +125,7 @@ export async function parseSalaryXlsx(
       return cells.some((c) => c.startsWith('姓')) && cells.includes('应领工资额')
     })
     if (hIdx >= 0) {
-      const department = pickDepartment(rows) || sheetName
+      const department = deptNameFor(sheetName, rows)
       // 汇总表跳过：表名含「汇总」，或前 3 个非空姓名行都是部门/机构名（非人名）
       const firstNames: string[] = []
       for (let r = hIdx + 1; r < rows.length && firstNames.length < 3; r++) {

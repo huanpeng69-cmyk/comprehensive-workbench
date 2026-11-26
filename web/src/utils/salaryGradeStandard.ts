@@ -89,6 +89,8 @@ export function addStandard(grade: string) {
   gradeStandards.push({
     id: 'std-' + grade,
     grade,
+    postBaseSalary: 0,
+    postAllowance: 0,
     postSalaryBase: 0,
     titleAllowanceBase: 0,
     seniorityBase: 0,
@@ -125,7 +127,9 @@ export function ensureSeed(opts: { grades: string[]; samples?: Record<string, Pa
     gradeStandards.push({
       id: 'std-' + g,
       grade: g,
-      postSalaryBase: s?.postSalaryBase ?? 0,
+      postBaseSalary: s?.postBaseSalary ?? s?.postSalaryBase ?? 0,
+      postAllowance: s?.postAllowance ?? 0,
+      postSalaryBase: 0,
       titleAllowanceBase: s?.titleAllowanceBase ?? 0,
       seniorityBase: s?.seniorityBase ?? 0,
       siteBase: s?.siteBase ?? 0,
@@ -141,4 +145,18 @@ export function ensureSeed(opts: { grades: string[]; samples?: Record<string, Pa
     })
   }
   void persistAll().catch(() => {})
+}
+
+
+/**
+ * 岗位工资合计 = 岗位基本工资 + 岗位津贴。
+ *
+ * 薪档自 V22 起拆成两段；老数据只有 postSalaryBase（合计值），此时
+ * 视为「全在基本工资里」，津贴为 0 —— 保证升级后金额不变。
+ */
+export function postSalaryTotal(s: Pick<GradeStandard, 'postBaseSalary' | 'postAllowance'> | undefined): number {
+  if (!s) return 0
+  const base = Number(s.postBaseSalary) || 0
+  const allow = Number(s.postAllowance) || 0
+  return base + allow
 }

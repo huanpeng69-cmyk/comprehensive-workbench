@@ -211,6 +211,8 @@ export interface GradeStandard {
   grade: string // 薪档名称，如 P2（一类）/ P5
   /* 基数类（工资记录按公式取数） */
   postSalaryBase: NumLike // 岗位工资基数
+  postBaseSalary: NumLike // 岗位基本工资（薪档拆分后的一段）
+  postAllowance: NumLike // 岗位津贴（薪档拆分后的另一段；日工资 = (基本+津贴)/应出工日）
   titleAllowanceBase: NumLike // 专业技术职务津贴标准
   seniorityBase: NumLike // 年功工资基数（每年）
   siteBase: NumLike // 项目施工津贴基数

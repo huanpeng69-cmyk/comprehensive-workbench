@@ -49,7 +49,9 @@ export const NET_FORMULA =
 export const GRADE_STD_FIELD_LABELS: Record<keyof GradeStandard, string> = {
   id: '编号',
   grade: '薪档',
-  postSalaryBase: '岗位工资基数',
+  postBaseSalary: '岗位基本工资',
+  postAllowance: '岗位津贴',
+  postSalaryBase: '岗位工资合计（自动）',
   titleAllowanceBase: '职务津贴标准',
   seniorityBase: '年功基数',
   siteBase: '施工津贴基数',

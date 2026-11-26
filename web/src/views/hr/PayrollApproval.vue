@@ -9,7 +9,7 @@ import { resolveHandling } from '@/utils/salaryBasePay'
 import { leaveDaysByKind } from '@/stores/leave'
 import { parseSalaryXlsx } from '@/utils/salaryExcel'
 import { salaryVal, isFormula, money, insuranceTotal } from '@/utils/salary'
-import { gradeStandards, ensureSeed, persistStandards, getStandard, addStandard, removeStandard, gradeList } from '@/utils/salaryGradeStandard'
+import { gradeStandards, ensureSeed, persistStandards, getStandard, addStandard, removeStandard, gradeList, postSalaryTotal } from '@/utils/salaryGradeStandard'
 import { useSalaryFormFill } from '@/composables/useSalaryFormFill'
 
 const store = useSalaryStore()
@@ -163,6 +163,98 @@ const stats = computed(() => {
   }
   return { count: list.length, due, net, diffCount }
 })
+
+/* ---------- 部门汇总（对齐原表「红茶汇总」：每部门一行 + 合计行） ---------- */
+export interface DeptSummaryRow {
+  department: string
+  count: number
+  due: number
+  net: number
+  insurance: number
+  tax: number
+  avgDue: number
+  avgNet: number
+  diffCount: number
+}
+
+const deptSummary = computed<DeptSummaryRow[]>(() => {
+  const list = current.value?.records || []
+  const map = new Map<string, DeptSummaryRow>()
+  for (const r of list) {
+    const key = r.department || '（未标注部门）'
+    let row = map.get(key)
+    if (!row) {
+      row = { department: key, count: 0, due: 0, net: 0, insurance: 0, tax: 0, avgDue: 0, avgNet: 0, diffCount: 0 }
+      map.set(key, row)
+    }
+    const due = salaryVal(r, 'dueTotal')
+    const net = salaryVal(r, 'netTotal')
+    row.count += 1
+    row.due += due
+    row.net += net
+    row.insurance += insuranceTotal(r)
+    row.tax += salaryVal(r, 'tax')
+    if (
+      (r.importedDue != null && Math.abs(due - r.importedDue) > 0.01) ||
+      (r.importedNet != null && Math.abs(net - r.importedNet) > 0.01)
+    ) {
+      row.diffCount += 1
+    }
+  }
+  const rows = [...map.values()]
+  for (const row of rows) {
+    row.avgDue = row.count ? row.due / row.count : 0
+    row.avgNet = row.count ? row.net / row.count : 0
+  }
+  return rows.sort((a, b) => b.due - a.due)
+})
+
+/** 汇总表脚注合计行 */
+const deptSummaryTotal = computed(() => {
+  const t = { count: 0, due: 0, net: 0, insurance: 0, tax: 0, avgDue: 0, avgNet: 0, diffCount: 0 }
+  for (const r of deptSummary.value) {
+    t.count += r.count
+    t.due += r.due
+    t.net += r.net
+    t.insurance += r.insurance
+    t.tax += r.tax
+    t.diffCount += r.diffCount
+  }
+  t.avgDue = t.count ? t.due / t.count : 0
+  t.avgNet = t.count ? t.net / t.count : 0
+  return t
+})
+
+/** 汇总表脚注行：el-table show-summary 的取数口径（按列 label 匹配，避免索引错位）。 */
+function deptSummaryMethod({ columns }: { columns: Array<{ label?: string }> }) {
+  const t = deptSummaryTotal.value
+  return columns.map((c) => {
+    switch (c.label) {
+      case "序号":
+        return "合计"
+      case "部门":
+        return `${t.count} 人`
+      case "人数":
+        return String(t.count)
+      case "应发合计":
+        return money(t.due)
+      case "实发合计":
+        return money(t.net)
+      case "五险一金合计":
+        return money(t.insurance)
+      case "个税合计":
+        return money(t.tax)
+      case "人均应发":
+        return money(t.avgDue)
+      case "人均实发":
+        return money(t.avgNet)
+      case "差异人数":
+        return String(t.diffCount)
+      default:
+        return ""
+    }
+  })
+}
 
 /* ---------- 表格取值 ---------- */
 function val(row: SalaryRecord, key: keyof SalaryRecord) {
@@ -504,12 +596,59 @@ function onRemoveGrade(g: string) {
       <template v-if="current || activeTab === '薪档标准'">
         <el-tabs v-model="activeTab" class="dept-tabs">
           <el-tab-pane
-            v-for="t in ['全部', ...departments, '绩效表', '薪档标准']"
+            v-for="t in ['全部', '部门汇总', ...departments, '绩效表', '薪档标准']"
             :key="t"
             :label="t"
             :name="t"
           />
         </el-tabs>
+
+        <!-- 部门汇总：对齐原表「红茶汇总」，每部门一行 + 合计行 -->
+        <template v-if="activeTab === '部门汇总'">
+          <div class="toolbar">
+            <span class="imported-at">
+              按部门汇总，数据由各部门分表实时计算（与部门分表口径一致）；括号内为人数
+            </span>
+          </div>
+          <el-table :data="deptSummary" border stripe size="small" max-height="560" show-summary :summary-method="deptSummaryMethod">
+            <el-table-column type="index" label="序号" width="64" fixed="left" />
+            <el-table-column label="部门" min-width="160" fixed="left">
+              <template #default="{ row }">
+                <el-link type="primary" :underline="false" @click="activeTab = (row as DeptSummaryRow).department">
+                  {{ (row as DeptSummaryRow).department }}
+                </el-link>
+              </template>
+            </el-table-column>
+            <el-table-column label="人数" width="80" align="right">
+              <template #default="{ row }">{{ (row as DeptSummaryRow).count }}</template>
+            </el-table-column>
+            <el-table-column label="应发合计" min-width="120" align="right">
+              <template #default="{ row }">{{ money((row as DeptSummaryRow).due) }}</template>
+            </el-table-column>
+            <el-table-column label="实发合计" min-width="120" align="right">
+              <template #default="{ row }">{{ money((row as DeptSummaryRow).net) }}</template>
+            </el-table-column>
+            <el-table-column label="五险一金合计" min-width="130" align="right">
+              <template #default="{ row }">{{ money((row as DeptSummaryRow).insurance) }}</template>
+            </el-table-column>
+            <el-table-column label="个税合计" min-width="110" align="right">
+              <template #default="{ row }">{{ money((row as DeptSummaryRow).tax) }}</template>
+            </el-table-column>
+            <el-table-column label="人均应发" min-width="110" align="right">
+              <template #default="{ row }">{{ money((row as DeptSummaryRow).avgDue) }}</template>
+            </el-table-column>
+            <el-table-column label="人均实发" min-width="110" align="right">
+              <template #default="{ row }">{{ money((row as DeptSummaryRow).avgNet) }}</template>
+            </el-table-column>
+            <el-table-column label="差异人数" width="100" align="right">
+              <template #default="{ row }">
+                <span :class="{ 'diff-warn': (row as DeptSummaryRow).diffCount > 0 }">
+                  {{ (row as DeptSummaryRow).diffCount }}
+                </span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
 
         <!-- 绩效表 -->
         <div v-if="activeTab === '绩效表'" class="toolbar"><span class="imported-at">绩效记录支持单条新增、编辑和删除</span></div>
@@ -563,7 +702,10 @@ function onRemoveGrade(g: string) {
               min-width="120"
             >
               <template #default="{ row }">
-                <el-input v-model="row[key]" size="small" placeholder="数字或 =公式" />
+                <span v-if="key === 'postSalaryBase'" class="auto-total">
+                  {{ money(postSalaryTotal(row as GradeStandard)) }}
+                </span>
+                <el-input v-else v-model="row[key]" size="small" placeholder="数字或 =公式" />
               </template>
             </el-table-column>
           </el-table>
@@ -845,5 +987,10 @@ function onRemoveGrade(g: string) {
   font-size: 12px;
   line-height: 1.7;
   color: var(--text-tertiary);
+}
+.auto-total {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
 }
 </style>
