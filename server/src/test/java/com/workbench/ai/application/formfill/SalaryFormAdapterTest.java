@@ -59,4 +59,52 @@ class SalaryFormAdapterTest {
         .updateRecord(eq("2024-01"), eq("2024-01-张三"),
             argThat(r -> "9500".equals(r.getDueTotal()) && "8000".equals(r.getNetTotal())));
   }
+
+  /** 岗位工资相关字段必须在白名单内，否则模型产出的值会被 apply 忽略、AI 算完写不进去。 */
+  @Test
+  void postDaysAndPostSalaryAreWritable() {
+    assertTrue(adapter.fieldSpecs().stream().anyMatch(s -> s.field().equals("postDays")),
+        "岗位工日必须可写");
+    assertTrue(adapter.fieldSpecs().stream().anyMatch(s -> s.field().equals("postSalary")),
+        "岗位工资必须可写");
+  }
+
+  /** AI 算出的岗位工日/岗位工资要落到对应列，且未涉及的其他列保持原值（不能被清空）。 */
+  @Test
+  void applyMapsPostDaysAndPostSalaryWithoutWipingOtherFields() {
+    SalaryRecord base = SalaryRecord.builder()
+        .id("2026-11-张三").month("2026-11").name("张三")
+        .bonus("500").pension("800")
+        .build();
+    when(salaryService.findForUpdate("2026-11-张三")).thenReturn(base);
+    when(salaryService.updateRecord(eq("2026-11"), eq("2026-11-张三"), any(SalaryRecord.class)))
+        .thenReturn(base);
+
+    adapter.applyValues("2026-11-张三", Map.of("postDays", "19.75", "postSalary", "6240.50"));
+
+    verify(salaryService).updateRecord(eq("2026-11"), eq("2026-11-张三"), argThat(r ->
+        "19.75".equals(r.getPostDays())
+            && "6240.50".equals(r.getPostSalary())
+            && "500".equals(r.getBonus())
+            && "800".equals(r.getPension())));
+  }
+
+  /** 未出现在 fields 里的字段一律不动：AI 只算岗位工资时，原来的公式/数值必须原样保留。 */
+  @Test
+  void applyLeavesUnmentionedFieldsUntouched() {
+    SalaryRecord base = SalaryRecord.builder()
+        .id("2026-11-张三").month("2026-11").name("张三")
+        .dueTotal("=[岗位工资]+[奖金]")
+        .build();
+    when(salaryService.findForUpdate("2026-11-张三")).thenReturn(base);
+    when(salaryService.updateRecord(eq("2026-11"), eq("2026-11-张三"), any(SalaryRecord.class)))
+        .thenReturn(base);
+
+    adapter.applyValues("2026-11-张三", Map.of("postSalary", "6240.50"));
+
+    verify(salaryService).updateRecord(eq("2026-11"), eq("2026-11-张三"), argThat(r ->
+        "=[岗位工资]+[奖金]".equals(r.getDueTotal())
+            && "6240.50".equals(r.getPostSalary())));
+  }
+
 }
