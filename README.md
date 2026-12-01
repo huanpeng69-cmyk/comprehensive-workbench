@@ -270,3 +270,10 @@ npm run dev                                # 前端监听 :5173
 ## 11. License
 
 [MIT](LICENSE) —— 可自由用于学习、演示与二次开发。
+
+---
+
+## 致谢 / Acknowledgements
+
+感谢 [linux.do](https://linux.do/) 社区的佬友们：这里的讨论、踩坑记录和热心解答，是这个项目一路做下来最实在的助力。
+
