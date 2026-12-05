@@ -6,9 +6,15 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Frontend](https://img.shields.io/badge/frontend-Vue%203%20%2B%20TS-42b883.svg)](web/)
 [![Backend](https://img.shields.io/badge/backend-Spring%20Boot%203.3-6db33f.svg)](server/)
-[![Tests](https://img.shields.io/badge/backend%20tests-265%20passing-brightgreen.svg)](server/)
+[![Tests](https://img.shields.io/badge/backend%20tests-307%20unit%20%2B%2034%20integration-brightgreen.svg)](server/)
 
 ---
+## 当前版本亮点 / Latest Update
+
+- **页面级 AI 助手**：全局侧栏读取当前页面上下文和字段 schema，支持业务数据白名单查询与 `parse_form_fill`，先生成草稿，用户仍通过页面原有保存按钮落库。
+- **文档自动填表**：上传 `txt / md / csv / docx / xlsx / pdf`，服务端只读提取正文，结合当前页面字段白名单生成结构化草稿。
+- **多租户基础**：V23 建立默认租户、13 张业务表的 `tenant_id NOT NULL` 和回填约束，保留公司与项目部的数据范围和审计边界。
+- **当前验证**：后端 307 个单元测试 + 34 个 PostgreSQL/Testcontainers 集成测试全绿，前端 `vue-tsc` 与 Vite 构建通过。
 
 ## 1. 产品定位 / Positioning
 
@@ -77,13 +83,14 @@
 
 模型接入走 OpenAI-compatible 协议，**业务代码不绑定任何 SDK**：`workbench.ai.base-url / model / api-key` 决定指向哪家供应商，可随时换成国产模型或私有部署。已落地的能力：
 
-| 能力 | 做法 |
-|---|---|
-| 工具调用循环 | 模型可调用知识库检索等服务端工具，最多 6 轮；每次调用经统一入口，带超时、失败隔离与取消传播 |
+| 工具调用循环 | 模型可调用受控业务查询与 `parse_form_fill`，统一入口最多 6 轮，带角色、公司/项目范围、超时、失败隔离与取消传播 |
+| 页面上下文 | 全局侧栏读取当前页面可见快照、页面 schema 与可编辑字段白名单；敏感字段默认排除 |
+| 文档自动填表 | `txt / md / csv / docx / xlsx / pdf` 只读提取正文，注入当前页面 schema，生成结构化草稿 |
+| 草稿优先 | AI 只暂存并预览字段，点击“填入当前页面草稿”后仍由用户检查，业务保存按钮才落库 |
 | 流式输出 | SSE 推送 `message` / `tool_call` / `tool_result` / `done` / `error`；决策轮本身也是流式，`tool_calls` 分片按 index 归并 |
 | 上下文预算 | 历史按字符预算从最旧淘汰、保留连续后缀，最新一条无条件保留，发生省略时显式告知模型 |
 | 密钥保护 | 模型密钥在库中以 `ENC(...)` 密文存储，口令来自 `WORKBENCH_AI_CRYPTO_KEY`；未配置时拒绝保存新密钥，而不是静默回退明文 |
-| 权限与留痕 | AI 入口是独立权限点；每次工具调用写审计表，成功 / 被拒 / 失败都留档，可按 traceId 回溯 |
+| 权限与留痕 | AI 入口是独立权限点；业务工具经过资源/字段/行数白名单，每次工具调用写审计表，可按 traceId 回溯 |
 
 ---
 
@@ -137,11 +144,20 @@
 
 ---
 
-## 5. 界面截图 / Screenshot
 
-![工作台界面](docs/screenshots/home.png)
+## 5. 界面截图 / Screenshots
 
-> 工作台界面：侧边导航、待审批 / 已批准统计、申请列表与审批操作。
+![工作台首页](docs/screenshots/home-latest.png)
+
+> 工作台首页：统一导航、待办/流程/工资/公告指标和个人工作入口。
+
+![人员花名册](docs/screenshots/staff-roster-latest.png)
+
+> 人员花名册：组织人员台账、数据范围筛选和业务操作入口。
+
+![页面级 AI 文档填表](docs/screenshots/ai-form-fill-latest.png)
+
+> 页面级 AI：上传文档后读取当前页面 schema，返回待填草稿；页面原有保存按钮仍是最终落库入口。
 
 ---
 
@@ -180,7 +196,7 @@ npm run dev                                # 前端监听 :5173
 
 ### 演示账号 / Demo Accounts
 
-种子数据写入下列演示账号（密码统一为 **`Workbench@2026`**，仅演示环境）：
+种子数据写入下列演示账号（管理员密码 **`Admin@2026`**，业务演示账号密码统一为 **`Workbench@2026`**，仅演示环境）：
 
 | 用户名 | 姓名 | 角色 | 项目部 |
 |---|---|---|---|
@@ -218,9 +234,9 @@ npm run dev                                # 前端监听 :5173
 │  └─ pom.xml
 ├─ docs/
 │  ├─ images/                # 架构图（SVG 源 + PNG）
-│  ├─ screenshots/           # 界面截图
+│  ├─ screenshots/           # 最新页面截图（首页 / 花名册 / AI 文档填表）
+│  ├─ decisions/             # 架构决策记录（AI、治理、多单位、多租户）
 │  ├─ 安全加固说明.md
-│  ├─ decisions/             # 架构决策记录（ADR-M012 ~ M017）
 │  └─ 侧边栏折痕-根因与防再犯检查.md
 ├─ 综合管理工作台产品需求文档.md
 ├─ 综合管理工作台技术方案与架构分层说明.md
@@ -236,9 +252,11 @@ npm run dev                                # 前端监听 :5173
 
 ## 8. 质量与测试 / Quality
 
-- 后端单元测试 **265 个全绿**：`cd server && mvn -o test`。
-- 数据库结构由 Flyway 管理，迁移链 **V1–V20**，破坏性变更配 `db/rollback/` 回滚脚本。
-- 架构约束有测试兜底：`ModuleBoundaryTest` 拦截跨层与跨模块直接调用。
+- 后端单元测试 **307 个全绿**：`cd server && mvn -o test`。
+- 集成测试 **34 个全绿**：Testcontainers PostgreSQL 16 验证 Flyway V1–V23、默认租户回填、13 张 `tenant_id NOT NULL` 表和数据库约束。
+- 前端检查通过：`cd web && npm run build`（`vue-tsc --noEmit` + Vite production build）。
+- 数据库结构由 Flyway 管理，当前迁移链 **V1–V23**；V23 多租户地基配套 `server/src/main/resources/db/rollback/V23__rollback.sql`。
+- 架构约束有测试兜底：`ModuleBoundaryTest` 和 `TenantIsolationInventoryTest` 拦截跨层违规与实体隔离口径遗漏。
 - 架构级决策留档于 `docs/decisions/`；踩过的坑写「根因 + 防再犯检查」，不只写结论。
 - **零新增依赖**：能在既有依赖内解决就不引入新库。
 
