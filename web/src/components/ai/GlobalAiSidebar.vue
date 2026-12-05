@@ -41,7 +41,7 @@ async function send() {
   ].join('\n')
   try {
     await sendAgentMessage(
-      { systemPrompt: prompt, messages: [{ role: 'user', content: text }], tools: ['parse_form_fill'] },
+      { systemPrompt: prompt, messages: [{ role: 'user', content: text }], tools: ['query_business_data', 'parse_form_fill'] },
       {
         onMessage: (delta) => { assistantText.value += delta },
         onToolCall: (_event: AgentToolCallEvent) => {},
@@ -64,7 +64,6 @@ async function send() {
     loading.value = false
   }
 }
-
 function applyDraft() {
   if (!draft.value || !context.value?.fillDraft) return
   context.value.fillDraft(draft.value)
