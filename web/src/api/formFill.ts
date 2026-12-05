@@ -9,6 +9,11 @@ import { get, post, buildHeaders } from './http'
 
 /** apply 请求：sessionId（一次性）+ 业务类型 + 目标记录 id。 */
 /** apply 请求：sessionId（一次性）+ 业务类型 + 目标记录 id（string；工资 recordId=${month}-，其它为数值型 id 的字符串形式）。 */
+
+/** 读取当前用户自己创建的暂存字段，不消费 session；供 AI 侧栏填入本地页面草稿。 */
+export function previewFormFill(sessionId: string): Promise<Record<string, unknown>> {
+  return post<Record<string, unknown>>('/api/ai/form-fill/preview', { sessionId })
+}
 export interface FormFillApplyRequest {
   sessionId: string
   bizType: string

@@ -56,6 +56,15 @@ public final class FormFillStore {
     return entry == null ? null : entry.owner;
   }
 
+  /** 读取当前 owner 的暂存字段，不消费 session；只供前端填入本地草稿。 */
+  public Map<String, Object> preview(String sessionId, FormFillOwner owner) {
+    Entry entry = store.get(sessionId);
+    if (entry == null || entry.owner == null || !entry.owner.matches(owner)) {
+      return null;
+    }
+    return entry.fields;
+  }
+
   /** 只判断 session 是否存在，不消费也不暴露字段值。 */
   public boolean contains(String sessionId) {
     return sessionId != null && store.containsKey(sessionId);

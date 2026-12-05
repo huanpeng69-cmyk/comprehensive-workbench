@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { listOrgUnits, type OrgUnit } from '@/api/org'
 import { ArrowDown, Fold, Expand, Bell, Sunrise, MagicStick, SwitchButton } from '@element-plus/icons-vue'
+import GlobalAiSidebar from '@/components/ai/GlobalAiSidebar.vue'
+import { useAiPageContext } from '@/composables/useAiPageContext'
 
 interface MenuItem {
   title: string
@@ -13,8 +15,9 @@ interface MenuItem {
 }
 
 const route = useRoute()
-const router = useRouter()
 const user = useUserStore()
+const router = useRouter()
+const aiPage = useAiPageContext()
 
 const projectOptions = ref<OrgUnit[]>([])
 
@@ -154,7 +157,7 @@ function onLogout() {
         </nav>
 
         <div class="sidebar-foot">
-          <div v-show="!collapsed" class="ai-entry" @click="router.push('/ai/writing'); mobileOpen = false" style="cursor: pointer">
+          <div v-show="!collapsed" class="ai-entry" @click="aiPage.openSidebar(); mobileOpen = false" style="cursor: pointer">
             <el-icon :size="15"><MagicStick /></el-icon>
             <span>AI 智能体</span>
           </div>
@@ -213,6 +216,7 @@ function onLogout() {
         <router-view />
       </main>
     </div>
+    <GlobalAiSidebar />
   </div>
 </template>
 

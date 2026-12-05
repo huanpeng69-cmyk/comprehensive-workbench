@@ -1,9 +1,13 @@
 package com.workbench.ai.application.formfill;
 
+import com.workbench.ai.application.tool.FormFillOwner;
+import com.workbench.ai.application.tool.FormFillStore;
 import com.workbench.common.Result;
+import com.workbench.security.CurrentUserHolder;
 import com.workbench.security.Permissions;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,19 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/**
- * 表单代填端点（ADR-M016）。
- *
- * <p>三类能力：</p>
- * <ul>
- *   <li>{@code POST /apply}：前端拿到 parse_form_fill 的 sessionId 后，用该 id + bizType + bizId 落库；
- *       真正写走各 {@link FormAdapter} → 各业务 Service 既有数据范围守卫，不绕过任何权限；</li>
- *   <li>{@code POST /extract}：上传 docx/xlsx/txt/pdf 等文档，提取正文供智能体当上下文读；只读、不落库；</li>
- *   <li>{@code GET /biz-types}：列出已注册的可代填表单类型，供前端渲染「哪些表单可 AI 代填」。</li>
- * </ul>
- *
- * <p>入口统一复用 {@code ai:agent:use} 权限（能发起 Agent 的用户才能代填/提取）。</p>
- */
+/** 表单代填端点：apply、preview、文档提取和字段元数据。 */
 @RestController
 @RequestMapping("/api/ai/form-fill")
 public class FormFillController {
@@ -33,12 +25,14 @@ public class FormFillController {
   private final FormFillApplyService applyService;
   private final FormAdapterRegistry formAdapterRegistry;
   private final DocumentExtractService documentExtractService;
+  private final FormFillStore formFillStore;
 
   public FormFillController(FormFillApplyService applyService, FormAdapterRegistry formAdapterRegistry,
-      DocumentExtractService documentExtractService) {
+      DocumentExtractService documentExtractService, FormFillStore formFillStore) {
     this.applyService = applyService;
     this.formAdapterRegistry = formAdapterRegistry;
     this.documentExtractService = documentExtractService;
+    this.formFillStore = formFillStore;
   }
 
   /** 把一次解析暂存的值应用到目标业务记录。 */
@@ -47,6 +41,20 @@ public class FormFillController {
   public Result<Object> apply(@RequestBody ApplyRequest request) {
     Object applied = applyService.apply(request.sessionId(), request.bizType(), request.bizId());
     return Result.success(applied);
+  }
+
+  /**
+   * 读取当前用户自己创建的暂存字段，不消费 session；前端用于填入本地草稿。
+   * 该接口不返回目标业务记录，也不允许跨用户查看字段值。
+   */
+  @PreAuthorize(Permissions.HAS_AI_AGENT_USE)
+  @PostMapping("/preview")
+  public Result<Map<String, Object>> preview(@RequestBody PreviewRequest request) {
+    Map<String, Object> fields = formFillStore.preview(request.sessionId(), FormFillOwner.current());
+    if (fields == null) {
+      throw new IllegalArgumentException("暂存值不存在、已消费或不属于当前用户");
+    }
+    return Result.success(fields);
   }
 
   /** 上传文档并提取正文（只读，不落库）。 */
@@ -69,8 +77,7 @@ public class FormFillController {
     return Result.success(doc);
   }
 
-
-  /** 列出某表单类型的可填字段白名单（供前端构造 user 消息时把 schema 带给模型）。 */
+  /** 某表单类型的可填字段白名单。 */
   @PreAuthorize(Permissions.HAS_AI_AGENT_USE)
   @GetMapping("/fields")
   public Result<List<FieldSpec>> fields(@RequestParam String bizType) {
@@ -81,7 +88,7 @@ public class FormFillController {
     return Result.success(adapter.fieldSpecs());
   }
 
-  /** 列出已注册的可代填表单类型（供前端渲染「哪些表单可 AI 代填」）。 */
+  /** 已注册的可代填表单类型。 */
   @PreAuthorize(Permissions.HAS_AI_AGENT_USE)
   @GetMapping("/biz-types")
   public Result<List<String>> bizTypes() {
@@ -99,11 +106,12 @@ public class FormFillController {
     return fileName.substring(dot + 1).toLowerCase();
   }
 
-  /** apply 请求体：sessionId（一次性）+ 业务类型 + 目标记录 id。 */
   public record ApplyRequest(String sessionId, String bizType, String bizId) {
   }
 
-  /** 文档提取结果：原始文件名 + 格式 + 正文 + 字符数。 */
+  public record PreviewRequest(String sessionId) {
+  }
+
   public record ExtractedDocument(String fileName, String format, String text, int charCount) {
   }
 }
