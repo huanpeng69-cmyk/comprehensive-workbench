@@ -4,6 +4,16 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.workbench.hr.domain.Employee;
 import com.workbench.hr.repository.EmployeeRepository;
+import com.workbench.condolence.domain.Condolence;
+import com.workbench.condolence.repository.CondolenceRepository;
+import com.workbench.notice.domain.Notice;
+import com.workbench.notice.repository.NoticeRepository;
+import com.workbench.party.domain.PartyFee;
+import com.workbench.party.repository.PartyFeeRepository;
+import com.workbench.workflow.domain.ProcessInstance;
+import com.workbench.workflow.domain.Task;
+import com.workbench.workflow.repository.ProcessInstanceRepository;
+import com.workbench.workflow.repository.TaskRepository;
 import com.workbench.leave.domain.Leave;
 import com.workbench.leave.repository.LeaveRepository;
 import com.workbench.platform.datascope.DataScopeResolver;
@@ -26,22 +36,32 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class BusinessDataQueryService {
-
   private static final int MAX_ROWS = 50;
   private static final int MAX_TEXT = 12_000;
-
   private final EmployeeRepository employeeRepository;
   private final LeaveRepository leaveRepository;
-  private final SalaryRecordRepository salaryRecordRepository;
   private final DataScopeResolver dataScopeResolver;
+  private final SalaryRecordRepository salaryRecordRepository;
+  private final CondolenceRepository condolenceRepository;
+  private final PartyFeeRepository partyFeeRepository;
+  private final NoticeRepository noticeRepository;
+  private final TaskRepository taskRepository;
+  private final ProcessInstanceRepository processInstanceRepository;
   private final ObjectMapper objectMapper;
-
   public BusinessDataQueryService(EmployeeRepository employeeRepository,
       LeaveRepository leaveRepository, SalaryRecordRepository salaryRecordRepository,
+      CondolenceRepository condolenceRepository, PartyFeeRepository partyFeeRepository,
+      NoticeRepository noticeRepository, TaskRepository taskRepository,
+      ProcessInstanceRepository processInstanceRepository,
       DataScopeResolver dataScopeResolver, ObjectMapper objectMapper) {
     this.employeeRepository = employeeRepository;
     this.leaveRepository = leaveRepository;
     this.salaryRecordRepository = salaryRecordRepository;
+    this.condolenceRepository = condolenceRepository;
+    this.partyFeeRepository = partyFeeRepository;
+    this.noticeRepository = noticeRepository;
+    this.taskRepository = taskRepository;
+    this.processInstanceRepository = processInstanceRepository;
     this.dataScopeResolver = dataScopeResolver;
     this.objectMapper = objectMapper;
   }
@@ -59,8 +79,12 @@ public class BusinessDataQueryService {
       case "employee" -> queryEmployees(safeFilters, fields, caller);
       case "leave" -> queryLeaves(safeFilters, fields, caller);
       case "salary" -> querySalary(safeFilters, fields, caller);
+      case "condolence" -> queryCondolence(safeFilters, fields, caller);
+      case "party_fee" -> queryPartyFee(safeFilters, fields, caller);
+      case "notice" -> queryNotice(fields, caller);
+      case "workflow" -> queryWorkflow(safeFilters, fields, caller);
       default -> throw new IllegalArgumentException("不支持的业务资源：" + resource
-          + "（当前支持 employee / leave / salary）");
+          + "（当前支持 employee / leave / salary / condolence / party_fee / notice / workflow）");
     };
     return toJson(Map.of("resource", normalized, "count", rows.size(), "rows", rows));
   }
@@ -122,6 +146,85 @@ public class BusinessDataQueryService {
     return caller.roles().stream().anyMatch(role -> role.equals("HR_ADMIN")
         || role.equals("FINANCE") || role.equals("SYSTEM_ADMIN"));
   }
+
+  private List<Map<String, Object>> queryCondolence(Map<String, Object> filters,
+      List<String> fields, ToolCaller caller) {
+    List<Condolence> records = caller.companyScope()
+        ? condolenceRepository.findByCompanyIdOrderByCreatedAtDesc(caller.companyId())
+        : caller.projectId() == null ? List.of()
+            : condolenceRepository.findByProjectIdOrderByCreatedAtDesc(caller.projectId());
+    String status = stringFilter(filters, "status");
+    return records.stream().filter(r -> status == null || status.equals(r.getStatus()))
+        .limit(MAX_ROWS).map(r -> select(condolenceMap(r), fields)).toList();
+  }
+
+  private List<Map<String, Object>> queryPartyFee(Map<String, Object> filters,
+      List<String> fields, ToolCaller caller) {
+    if (!caller.companyScope() || !hasSalaryRole(caller)) {
+      throw new IllegalStateException("党费数据仅限 HR、财务或系统管理员读取");
+    }
+    String quarter = stringFilter(filters, "quarter");
+    List<PartyFee> records = quarter == null
+        ? partyFeeRepository.findByCompanyIdOrderByIdAsc(caller.companyId())
+        : partyFeeRepository.findByCompanyIdAndQuarterOrderByIdAsc(caller.companyId(), quarter);
+    return records.stream().limit(MAX_ROWS).map(r -> select(partyFeeMap(r), fields)).toList();
+  }
+
+  private List<Map<String, Object>> queryNotice(List<String> fields, ToolCaller caller) {
+    return noticeRepository.findByCompanyIdOrderByPublishedAtDesc(caller.companyId()).stream()
+        .limit(MAX_ROWS).map(r -> select(noticeMap(r), fields)).toList();
+  }
+
+  private List<Map<String, Object>> queryWorkflow(Map<String, Object> filters,
+      List<String> fields, ToolCaller caller) {
+    String kind = stringFilter(filters, "kind");
+    if ("instances".equals(kind)) {
+      return processInstanceRepository
+          .findByCompanyIdAndInitiatorOrderByCreatedAtDesc(caller.companyId(), caller.username())
+          .stream().limit(MAX_ROWS).map(r -> select(instanceMap(r), fields)).toList();
+    }
+    return taskRepository.findMyTodos(caller.username(), caller.companyId()).stream()
+        .limit(MAX_ROWS).map(r -> select(taskMap(r), fields)).toList();
+  }
+
+  private static Map<String, Object> condolenceMap(Condolence r) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("id", r.getId()); m.put("applicant", r.getApplicant()); m.put("project", r.getProject());
+    m.put("category", r.getCategory()); m.put("status", r.getStatus()); m.put("createdAt", r.getCreatedAt());
+    m.put("amount", r.getAmount()); return m;
+  }
+
+  private static Map<String, Object> partyFeeMap(PartyFee r) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("id", r.getId()); m.put("name", r.getName()); m.put("quarter", r.getQuarter());
+    m.put("base1", r.getBase1()); m.put("fee1", r.getFee1()); m.put("base2", r.getBase2());
+    m.put("fee2", r.getFee2()); m.put("base3", r.getBase3()); m.put("fee3", r.getFee3());
+    m.put("total", r.getTotal()); return m;
+  }
+
+  private static Map<String, Object> noticeMap(Notice r) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("id", r.getId()); m.put("title", r.getTitle()); m.put("category", r.getCategory());
+    m.put("scope", r.getScope()); m.put("publishedAt", r.getPublishedAt()); m.put("urgent", r.getUrgent());
+    String content = r.getContent();
+    m.put("content", content == null ? null : content.substring(0, Math.min(content.length(), 2000)));
+    return m;
+  }
+
+  private static Map<String, Object> taskMap(Task r) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("taskId", r.getId()); m.put("instanceId", r.getInstanceId()); m.put("nodeName", r.getNodeName());
+    m.put("assignee", r.getAssignee()); m.put("status", r.getStatus()); m.put("createdAt", r.getCreatedAt());
+    return m;
+  }
+
+  private static Map<String, Object> instanceMap(ProcessInstance r) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("id", r.getId()); m.put("bizType", r.getBizType()); m.put("bizId", r.getBizId());
+    m.put("title", r.getTitle()); m.put("status", r.getStatus()); m.put("currentNodeSeq", r.getCurrentNodeSeq());
+    m.put("createdAt", r.getCreatedAt()); m.put("finishedAt", r.getFinishedAt()); return m;
+  }
+
 
   private static Map<String, Object> employeeRow(Employee e, List<String> fields) {
     Map<String, Object> all = new LinkedHashMap<>();
@@ -200,6 +303,11 @@ public class BusinessDataQueryService {
           "startDate", "endDate", "days", "status", "createdAt");
       case "salary" -> List.of("id", "month", "department", "seq", "name", "salaryGrade",
           "postDays", "postSalary", "titleAllowance", "overtime", "bonus", "dueTotal", "netTotal");
+      case "condolence" -> List.of("id", "applicant", "project", "category", "status", "createdAt", "amount");
+      case "party_fee" -> List.of("id", "name", "quarter", "base1", "fee1", "base2", "fee2", "base3", "fee3", "total");
+      case "notice" -> List.of("id", "title", "category", "scope", "publishedAt", "urgent", "content");
+      case "workflow" -> List.of("taskId", "instanceId", "nodeName", "assignee", "status", "createdAt",
+          "id", "bizType", "bizId", "title", "currentNodeSeq", "finishedAt");
       default -> List.of();
     };
     if (requested == null || requested.isEmpty()) {
@@ -207,7 +315,6 @@ public class BusinessDataQueryService {
     }
     return requested.stream().filter(allowed::contains).distinct().toList();
   }
-
   private static String stringFilter(Map<String, Object> filters, String key) {
     Object value = filters.get(key);
     if (value == null || String.valueOf(value).isBlank()) {

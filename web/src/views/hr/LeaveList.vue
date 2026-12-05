@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, reactive, ref, onMounted } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import type { LeaveRecord } from '@/mock/types'
 import { useUserStore } from '@/stores/user'
 import { useLeaveStore } from '@/stores/leave'
-
+import { useAiPageContext } from '@/composables/useAiPageContext'
 const user = useUserStore()
 const leaveStore = useLeaveStore()
 
@@ -113,6 +113,37 @@ async function onSubmit() {
       })
   })
 }
+
+const { register: registerAiPage } = useAiPageContext()
+const unregisterAiPage = registerAiPage({
+  pageKey: 'hr.leave',
+  title: '请假申请',
+  bizType: 'leave',
+  bizId: editingId.value || '',
+  snapshot: () => ({
+    stats: stats.value,
+    editing: editingRow.value,
+    draft: { type: form.type, range: [...form.range], reason: form.reason },
+    visibleRows: leaveStore.list.slice(0, 50)
+  }),
+  fields: [
+    { field: 'type', type: 'string', label: '请假类型', required: true },
+    { field: 'start', type: 'string', label: '开始日期', required: true },
+    { field: 'end', type: 'string', label: '结束日期', required: true },
+    { field: 'reason', type: 'string', label: '请假事由', required: true, maxLength: 255 }
+  ],
+  fillDraft: (values) => {
+    if (typeof values.type === 'string') form.type = values.type as LeaveRecord['type']
+    const start = typeof values.start === 'string' ? values.start : ''
+    const end = typeof values.end === 'string' ? values.end : ''
+    if (start && end) form.range = [start, end]
+    if (typeof values.reason === 'string') form.reason = values.reason
+    dialogMode.value = editingRow.value ? 'edit' : 'create'
+    dialogVisible.value = true
+  },
+  saveDraft: () => onSubmit()
+})
+onBeforeUnmount(unregisterAiPage)
 
 function approve(row: LeaveRecord) {
   leaveStore

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance } from 'element-plus'
 import {
@@ -7,7 +7,7 @@ import {
   type UserItem, type RoleOption
 } from '@/api/users'
 import { listOrgUnits, type OrgUnit } from '@/api/org'
-
+import { useAiPageContext } from '@/composables/useAiPageContext'
 const users = ref<UserItem[]>([])
 const roles = ref<RoleOption[]>([])
 const projects = ref<OrgUnit[]>([])
@@ -122,6 +122,34 @@ function onSave() {
     })
   })
 }
+
+const { register: registerAiPage } = useAiPageContext()
+const unregisterAiPage = registerAiPage({
+  pageKey: 'system.members',
+  title: '成员管理',
+  bizType: 'employee',
+  bizId: form.id || '',
+  snapshot: () => ({ filters: { ...filters }, visibleCount: users.value.length, draft: { ...form }, rows: users.value.slice(0, 50) }),
+  fields: [
+    { field: 'username', type: 'string', label: '用户名', required: true },
+    { field: 'name', type: 'string', label: '姓名', required: true },
+    { field: 'phone', type: 'string', label: '手机号' },
+    { field: 'employmentType', type: 'string', label: '用工形式' },
+    { field: 'projectId', type: 'number', label: '项目部 ID' },
+    { field: 'roleCodes', type: 'array', label: '角色编码' },
+    { field: 'enabled', type: 'boolean', label: '启用状态' }
+  ],
+  fillDraft: (values) => {
+    const safe = { ...values }
+    delete safe.password
+    delete safe.confirmPassword
+    Object.assign(form, safe)
+    dialogMode.value = form.id ? 'edit' : 'add'
+    dialogVisible.value = true
+  },
+  saveDraft: () => new Promise<void>((resolve) => { onSave(); resolve() })
+})
+onBeforeUnmount(unregisterAiPage)
 
 /* ---------- 删除 ---------- */
 function onDelete(row: UserItem) {

@@ -13,6 +13,11 @@ import com.workbench.leave.repository.LeaveRepository;
 import com.workbench.platform.datascope.DataScopeResolver;
 import com.workbench.salary.repository.SalaryRecordRepository;
 import java.util.List;
+import com.workbench.condolence.repository.CondolenceRepository;
+import com.workbench.notice.repository.NoticeRepository;
+import com.workbench.party.repository.PartyFeeRepository;
+import com.workbench.workflow.repository.ProcessInstanceRepository;
+import com.workbench.workflow.repository.TaskRepository;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -24,8 +29,14 @@ class BusinessDataQueryServiceTest {
   private final LeaveRepository leaves = Mockito.mock(LeaveRepository.class);
   private final SalaryRecordRepository salaries = Mockito.mock(SalaryRecordRepository.class);
   private final DataScopeResolver scope = Mockito.mock(DataScopeResolver.class);
+  private final CondolenceRepository condolence = Mockito.mock(CondolenceRepository.class);
+  private final PartyFeeRepository partyFees = Mockito.mock(PartyFeeRepository.class);
+  private final NoticeRepository notices = Mockito.mock(NoticeRepository.class);
+  private final TaskRepository tasks = Mockito.mock(TaskRepository.class);
+  private final ProcessInstanceRepository instances = Mockito.mock(ProcessInstanceRepository.class);
   private final BusinessDataQueryService service = new BusinessDataQueryService(
-      employees, leaves, salaries, scope, new ObjectMapper());
+      employees, leaves, salaries, condolence, partyFees, notices, tasks, instances, scope,
+      new ObjectMapper());
 
   @Test
   void employeeUsesCompanySnapshotAndDoesNotExposeSensitiveFields() {
@@ -79,5 +90,16 @@ class BusinessDataQueryServiceTest {
     ToolCaller hr = new ToolCaller("alice", java.util.Set.of("HR_ADMIN"), null, 10L, true);
     assertThrows(IllegalArgumentException.class,
         () -> service.query("salary", Map.of(), List.of("name"), hr));
+  }
+
+  @Test
+  void additionalResourcesAreRepresentedWithoutPrivateWorkflowOrOpinionFields() {
+    String notice = service.query("notice", Map.of(), List.of("title", "content", "companyId"),
+        new ToolCaller("alice", java.util.Set.of("PROJECT_MANAGER"), 7L, 10L, false));
+    assertTrue(!notice.contains("companyId"));
+
+    assertThrows(IllegalStateException.class,
+        () -> service.query("party_fee", Map.of(), List.of("total"),
+            new ToolCaller("alice", java.util.Set.of("PROJECT_MANAGER"), 7L, 10L, false)));
   }
 }

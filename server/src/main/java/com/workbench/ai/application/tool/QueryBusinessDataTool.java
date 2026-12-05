@@ -6,13 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/**
- * Agent 受控业务数据读取工具（ADR-M017）。
- *
- * <p>只允许查询注册资源和字段；过滤条件只用于业务筛选，单位、项目部和租户范围永远取自
- * {@link ToolCaller}，模型不能通过参数伪造范围。工资额外要求 HR/财务/系统管理员角色，
- * 查询结果由 {@link BusinessDataQueryService} 脱敏、限行并序列化。</p>
- */
+/** Agent 受控业务数据读取工具（ADR-M017）。 */
 @Component
 public class QueryBusinessDataTool implements AgentTool {
 
@@ -29,7 +23,8 @@ public class QueryBusinessDataTool implements AgentTool {
 
   @Override
   public String description() {
-    return "读取当前用户有权查看的业务数据。支持 employee（人员）、leave（请假）、salary（工资）。"
+    return "读取当前用户有权查看的业务数据。支持 employee（人员）、leave（请假）、salary（工资）、"
+        + "condolence（慰问金）、party_fee（党费）、notice（公告）、workflow（待办/我的流程）。"
         + "只能使用资源允许的字段和业务过滤条件；不要传 companyId、projectId 或 tenantId，"
         + "系统会按当前登录身份自动限制数据范围。工资必须提供 month=YYYY-MM。";
   }
@@ -38,7 +33,7 @@ public class QueryBusinessDataTool implements AgentTool {
   public Map<String, Object> parametersSchema() {
     Map<String, Object> resource = new LinkedHashMap<>();
     resource.put("type", "string");
-    resource.put("enum", List.of("employee", "leave", "salary"));
+    resource.put("enum", List.of("employee", "leave", "salary", "condolence", "party_fee", "notice", "workflow"));
     resource.put("description", "要读取的业务资源");
 
     Map<String, Object> filters = new LinkedHashMap<>();
@@ -78,7 +73,6 @@ public class QueryBusinessDataTool implements AgentTool {
 
   @Override
   public Set<String> requiredRoles() {
-    // salary 在 facade 内另做 HR/FINANCE/SYSTEM_ADMIN 门槛；employee/leave 保持现有范围语义。
     return Set.of();
   }
 

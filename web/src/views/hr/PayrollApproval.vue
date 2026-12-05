@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSalaryStore } from '@/stores/salary'
 import { useRosterStore } from '@/stores/roster'
@@ -11,7 +11,7 @@ import { parseSalaryXlsx } from '@/utils/salaryExcel'
 import { salaryVal, isFormula, money, insuranceTotal } from '@/utils/salary'
 import { gradeStandards, ensureSeed, persistStandards, getStandard, addStandard, removeStandard, gradeList, postSalaryTotal } from '@/utils/salaryGradeStandard'
 import { useSalaryFormFill } from '@/composables/useSalaryFormFill'
-
+import { useAiPageContext } from '@/composables/useAiPageContext'
 const store = useSalaryStore()
 const rosterStore = useRosterStore()
 const activeMonth = ref('')
@@ -319,6 +319,37 @@ async function onFillByFormula(row: SalaryRecord) {
     ElMessage.error(e instanceof Error ? e.message : '代填失败')
   }
 }
+
+const { register: registerAiPage } = useAiPageContext()
+const unregisterAiPage = registerAiPage({
+  pageKey: 'hr.payroll',
+  title: '工资制作',
+  bizType: 'salary',
+  bizId: editingOrigin.value?.id || '',
+  snapshot: () => ({
+    month: activeMonth.value,
+    activeTab: activeTab.value,
+    visibleCount: filtered.value.length,
+    selected: editingOrigin.value,
+    draft: { ...editing }
+  }),
+  fields: [
+    { field: 'postDays', type: 'string', label: '岗位工日' },
+    { field: 'postSalary', type: 'string', label: '岗位工资' },
+    { field: 'titleAllowance', type: 'string', label: '专业技术职务津贴' },
+    { field: 'overtime', type: 'string', label: '加班费' },
+    { field: 'bonus', type: 'string', label: '奖金' },
+    { field: 'dueTotal', type: 'string', label: '应领工资额' },
+    { field: 'netTotal', type: 'string', label: '实领工资额' }
+  ],
+  fillDraft: (values) => {
+    Object.assign(editing, values)
+    dialogMode.value = 'edit'
+    editVisible.value = true
+  },
+  saveDraft: () => onSave()
+})
+onBeforeUnmount(unregisterAiPage)
 
 function openEdit(row: SalaryRecord) {
   dialogMode.value = 'edit'

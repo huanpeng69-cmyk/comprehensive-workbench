@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance } from 'element-plus'
 import { useRosterStore } from '@/stores/roster'
@@ -11,7 +11,8 @@ import {
 import { parseRosterXlsx } from '@/utils/rosterExcel'
 import { useSalaryStore } from '@/stores/salary'
 import { rosterMonthlyPay, salaryVal, isFormula, money } from '@/utils/salary'
-
+import { useAiPageContext } from '@/composables/useAiPageContext'
+const { register: registerAiPage } = useAiPageContext()
 const store = useRosterStore()
 const salaryStore = useSalaryStore()
 
@@ -202,8 +203,34 @@ function openDetail(row: RosterMember) {
 function onEditFromDetail() {
   if (!detailRow.value) return
   openEdit(detailRow.value)
+
   detailVisible.value = false
 }
+
+const unregisterAiPage = registerAiPage({
+  pageKey: 'hr.staff',
+  title: '人员花名册',
+  bizType: 'employee',
+  snapshot: () => ({
+    filters: { ...filters },
+    visibleCount: filtered.value.length,
+    selected: detailRow.value,
+    draft: { ...form }
+  }),
+  fields: ROSTER_FIELDS.filter((f) => !['idCard', 'phone', 'monthlyPay'].includes(f.key)).map((f) => ({
+    field: f.key, type: f.type, label: f.label
+  })),
+  fillDraft: (values) => {
+    Object.assign(form, values)
+    dialogMode.value = 'edit'
+    dialogVisible.value = true
+  },
+  saveDraft: () => new Promise<void>((resolve) => {
+    onSave()
+    resolve()
+  })
+})
+onBeforeUnmount(unregisterAiPage)
 
 /* ---------- 月薪公式 / 勾稽 ---------- */
 const liveMonthlyPay = computed(() => rosterMonthlyPay(form as unknown as RosterMember))

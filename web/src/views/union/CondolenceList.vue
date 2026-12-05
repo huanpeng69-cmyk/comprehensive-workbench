@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import type { CondolenceRecord } from '@/mock/types'
 import { useUserStore } from '@/stores/user'
 import { useCondolenceStore } from '@/stores/condolence'
 import { getInstance, type ProcessInstanceVo } from '@/api/workflow'
-
+import { useAiPageContext } from '@/composables/useAiPageContext'
 const user = useUserStore()
 const store = useCondolenceStore()
 
@@ -117,6 +117,30 @@ async function onSubmit() {
       .finally(() => (submitting.value = false))
   })
 }
+
+const { register: registerAiPage } = useAiPageContext()
+const unregisterAiPage = registerAiPage({
+  pageKey: 'union.condolence',
+  title: '慰问金审批',
+  bizType: 'condolence',
+  snapshot: () => ({ stats: stats.value, selected: current.value, draft: { ...form }, rows: store.list.slice(0, 50) }),
+  fields: [
+    { field: 'category', type: 'string', label: '慰问类别', required: true },
+    { field: 'reason', type: 'string', label: '情况说明', required: true, maxLength: 1000 },
+    { field: 'amount', type: 'number', label: '慰问金额', required: true },
+    { field: 'amountInWords', type: 'string', label: '金额大写' }
+  ],
+  fillDraft: (values) => {
+    if (typeof values.category === 'string') form.category = values.category
+    if (typeof values.reason === 'string') form.reason = values.reason
+    if (typeof values.amount === 'number') { form.amount = values.amount; onAmountChange() }
+    if (typeof values.amountInWords === 'string') form.amountInWords = values.amountInWords
+    dialogVisible.value = true
+  },
+  saveDraft: () => onSubmit()
+})
+onBeforeUnmount(unregisterAiPage)
+
 
 // ---- 审批（行内，走真实工作流） ----
 function approve(row: CondolenceRecord) {
