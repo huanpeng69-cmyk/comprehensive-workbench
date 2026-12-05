@@ -169,11 +169,13 @@ public class ToolInvoker {
     Future<String> future;
     try {
       future = workers.submit(() -> {
-        String prev = TraceContext.bind(traceId);
+        FormFillOwner previousFormOwner = FormFillOwnerContext.bind(FormFillOwner.fromCaller(caller));
+        String previousTrace = TraceContext.bind(traceId);
         try {
-          return tool.execute(args);
+          return tool.execute(args, caller);
         } finally {
-          TraceContext.clear(prev);
+          FormFillOwnerContext.restore(previousFormOwner);
+          TraceContext.clear(previousTrace);
         }
       });
     } catch (RejectedExecutionException busy) {

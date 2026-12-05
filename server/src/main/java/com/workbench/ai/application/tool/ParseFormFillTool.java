@@ -146,7 +146,7 @@ public class ParseFormFillTool implements AgentTool {
     }
 
     // 全部通过：暂存，值不经过模型。
-    store.put(sessionId, fields);
+    store.put(sessionId, fields, FormFillOwnerContext.current());
     return "已暂存本次填单的表单值，sessionId=" + sessionId
         + "。请把 sessionId 报给用户，不要回显字段值。";
   }

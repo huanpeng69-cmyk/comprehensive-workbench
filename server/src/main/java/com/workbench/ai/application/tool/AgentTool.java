@@ -23,7 +23,18 @@ public interface AgentTool {
   /** 执行工具，返回给模型的文本结果。 */
   String execute(Map<String, Object> args);
 
-  // ---- 治理元信息：默认值取「可用且最保守」的姿态，工具按需覆盖 ----
+  /**
+   * 带调用者身份的执行入口。默认退回旧签名供只读兼容工具使用；依赖归属范围的工具必须覆写此方法。
+   * ToolInvoker 在主线程快照调用者后显式传入，工具线程不得回读 SecurityContext。
+   */
+  default String execute(Map<String, Object> args, ToolCaller caller) {
+    FormFillOwner previous = FormFillOwnerContext.bind(FormFillOwner.fromCaller(caller));
+    try {
+      return execute(args);
+    } finally {
+      FormFillOwnerContext.restore(previous);
+    }
+  }
 
   /**
    * 允许调用本工具的角色码（去掉 {@code ROLE_} 前缀，如 {@code HR}、{@code ADMIN}）。
