@@ -57,4 +57,25 @@ public class WriteOwnershipResolver {
         "无法确定数据归属单位，已拒绝写入：" + action);
     throw new IllegalStateException("无法确定数据归属单位，已拒绝写入");
   }
+
+  /**
+   * 解析本次写入应落的归属租户 id（阶段 B，ADR-T001）；无法确定则审计并抛异常。
+   *
+   * <p>租户是单位的上级维度，一家单位（{@code org_unit.type='COMPANY'} 行）只属于一个租户，
+   * 故直接按已解析出的 {@code companyId} 上溯，不单独走 projectId/token 两条路径
+   * （与 {@link #requireCompanyId} 不同：那是「单位」本身的解析起点，这里 companyId 已确定）。</p>
+   *
+   * @param companyId  已解析出的归属单位 id（通常就是 {@link #requireCompanyId} 的返回值）
+   * @param targetType 审计 targetType，口径同 {@link #requireCompanyId}
+   * @param action     审计文案里的动作描述
+   */
+  public Long requireTenantId(Long companyId, String targetType, String action) {
+    Long tenantId = orgQueryPort.findById(companyId).map(OrgUnitRef::tenantId).orElse(null);
+    if (tenantId != null) {
+      return tenantId;
+    }
+    auditService.log(CurrentUserHolder.currentUsername(), "ACCESS_DENIED", targetType, "-",
+        "无法确定数据归属租户，已拒绝写入：" + action);
+    throw new IllegalStateException("无法确定数据归属租户，已拒绝写入");
+  }
 }

@@ -41,21 +41,23 @@ public class PartyFeeSeeder implements CommandLineRunner {
       return;
     }
     Long companyId = company.get().id();
+    // 阶段 B（ADR-T001）：tenant_id 非空，随 company 一起上溯，与 companyId 同口径。
+    Long tenantId = company.get().tenantId();
     partyFeeRepository.saveAll(List.of(
-        fee(companyId, "陈国栋", "2917.72", "14.59", "2786.88", "13.93", "2841.88", "14.21"),
-        fee(companyId, "李明远", "2311.57", "11.56", "2193.88", "10.97", "2248.88", "11.24"),
-        fee(companyId, "王海涛", "2311.98", "11.56", "2191.88", "10.96", "2246.88", "11.23"),
-        fee(companyId, "赵启明", "3857.26", "38.57", "4516.94", "45.17", "3055.94", "30.56"),
-        fee(companyId, "韩雪松", "4443.04", "44.43", "3698.72", "36.99", "2987.72", "14.94"),
-        fee(companyId, "曹磊", "3465.81", "34.66", "3820.64", "38.21", "1820.64", "9.10")
+        fee(companyId, tenantId, "陈国栋", "2917.72", "14.59", "2786.88", "13.93", "2841.88", "14.21"),
+        fee(companyId, tenantId, "李明远", "2311.57", "11.56", "2193.88", "10.97", "2248.88", "11.24"),
+        fee(companyId, tenantId, "王海涛", "2311.98", "11.56", "2191.88", "10.96", "2246.88", "11.23"),
+        fee(companyId, tenantId, "赵启明", "3857.26", "38.57", "4516.94", "45.17", "3055.94", "30.56"),
+        fee(companyId, tenantId, "韩雪松", "4443.04", "44.43", "3698.72", "36.99", "2987.72", "14.94"),
+        fee(companyId, tenantId, "曹磊", "3465.81", "34.66", "3820.64", "38.21", "1820.64", "9.10")
     ));
   }
 
-  private PartyFee fee(Long companyId, String name, String b1, String f1, String b2, String f2,
-      String b3, String f3) {
+  private PartyFee fee(Long companyId, Long tenantId, String name, String b1, String f1, String b2,
+      String f2, String b3, String f3) {
     BigDecimal total = new BigDecimal(f1).add(new BigDecimal(f2)).add(new BigDecimal(f3));
     return PartyFee.builder()
-        .companyId(companyId)
+        .companyId(companyId).tenantId(tenantId)
         .name(name).quarter("2026-Q3")
         .base1(new BigDecimal(b1)).fee1(new BigDecimal(f1))
         .base2(new BigDecimal(b2)).fee2(new BigDecimal(f2))

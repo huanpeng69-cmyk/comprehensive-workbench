@@ -74,6 +74,9 @@ public class User {
   /** 所属公司（org_unit.id, type=COMPANY）：唯一性为 (company_id, username) 复合（ADR-M006） */
   @Column(name = "company_id", nullable = false)
   private Long companyId;
+  /** 所属租户（sys_tenant.id）；阶段 B 只建字段，强制隔离留给阶段 C/D（ADR-T002）。 */
+  @Column(name = "tenant_id", nullable = false)
+  private Long tenantId;
 
   /** 预留：统一身份认证外部 ID（本期只建列，不写业务逻辑，ADR-M006） */
   @Column(name = "external_id", length = 64)

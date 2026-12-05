@@ -42,22 +42,24 @@ public class CondolenceSeeder implements CommandLineRunner {
       return;
     }
     Long companyId = company.get().id();
+    // 阶段 B（ADR-T001）：tenant_id 非空，随 company 一起上溯，与 companyId 同口径。
+    Long tenantId = company.get().tenantId();
     LocalDateTime now = LocalDateTime.now();
     condolenceRepository.saveAll(List.of(
-        rec(companyId, "周晓琳", "zhouxiaolin", "云岭项目部", 2L, "生育慰问", "2026年8月生育一子",
+        rec(companyId, tenantId, "周晓琳", "zhouxiaolin", "云岭项目部", 2L, "生育慰问", "2026年8月生育一子",
             "1000.00", "人民币壹仟元整", "同意", "同意", now.minusDays(20)),
-        rec(companyId, "黄浩然", "huanghaoran", "云岭项目部", 2L, "困难帮扶", "家属重病住院",
+        rec(companyId, tenantId, "黄浩然", "huanghaoran", "云岭项目部", 2L, "困难帮扶", "家属重病住院",
             "2000.00", "人民币贰仟元整", "同意", "同意", now.minusDays(8)),
-        rec(companyId, "林涛", "lintao", "榕荫项目部", 3L, "退休慰问", "光荣退休",
+        rec(companyId, tenantId, "林涛", "lintao", "榕荫项目部", 3L, "退休慰问", "光荣退休",
             "1500.00", "人民币壹仟伍佰元整", "同意", "同意", now.minusDays(25))
     ));
   }
 
-  private Condolence rec(Long companyId, String applicant, String username, String project,
-      Long projectId, String category, String reason, String amount, String inWords,
-      String projOpinion, String companyOpinion, LocalDateTime appliedAt) {
+  private Condolence rec(Long companyId, Long tenantId, String applicant, String username,
+      String project, Long projectId, String category, String reason, String amount,
+      String inWords, String projOpinion, String companyOpinion, LocalDateTime appliedAt) {
     return Condolence.builder()
-        .companyId(companyId)
+        .companyId(companyId).tenantId(tenantId)
         .applicant(applicant).applicantUsername(username)
         .project(project).projectId(projectId)
         .category(category).reason(reason)

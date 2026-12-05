@@ -25,6 +25,8 @@ import com.workbench.memory.dto.MemoryRecallResult;
 import com.workbench.memory.dto.MemoryUpdateRequest;
 import com.workbench.memory.dto.MemoryView;
 import com.workbench.memory.repository.UserMemoryRepository;
+import com.workbench.platform.org.OrgQueryPort;
+import com.workbench.platform.org.OrgUnitRef;
 import com.workbench.testsupport.SecurityContextFixture;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -48,8 +50,9 @@ class MemoryServiceTest {
 
   private final UserMemoryRepository repository = mock(UserMemoryRepository.class);
   private final AuditService auditService = mock(AuditService.class);
+  private final OrgQueryPort orgQueryPort = mock(OrgQueryPort.class);
   private final MemoryService service =
-      new MemoryService(repository, new MemoryContextBuilder(), auditService);
+      new MemoryService(repository, new MemoryContextBuilder(), auditService, orgQueryPort);
 
   @AfterEach
   void tearDown() {
@@ -130,6 +133,8 @@ class MemoryServiceTest {
   @Test
   void rememberStoresUnderCurrentCompanyAndUser() {
     SecurityContextFixture.runAsInCompany(USER, COMPANY_ID, null, "STAFF");
+    when(orgQueryPort.findById(COMPANY_ID))
+        .thenReturn(Optional.of(new OrgUnitRef(COMPANY_ID, "公司4", COMPANY_ID, 400L)));
     when(repository.save(any(UserMemory.class))).thenAnswer(invocation -> invocation.getArgument(0));
     when(repository.countByCompanyIdAndOwnerUsername(anyLong(), anyString())).thenReturn(0L);
 
@@ -157,6 +162,8 @@ class MemoryServiceTest {
   @Test
   void manualRequestDefaultsToSemanticAndNoExpiry() {
     SecurityContextFixture.runAsInCompany(USER, COMPANY_ID, null, "STAFF");
+    when(orgQueryPort.findById(COMPANY_ID))
+        .thenReturn(Optional.of(new OrgUnitRef(COMPANY_ID, "公司4", COMPANY_ID, 400L)));
     when(repository.save(any(UserMemory.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
     service.remember(new MemoryCreateRequest("我在综合办工作", null, null, null));
@@ -452,6 +459,8 @@ class MemoryServiceTest {
   @Test
   void noEvictionWhenUnderTheCap() {
     SecurityContextFixture.runAsInCompany(USER, COMPANY_ID, null, "STAFF");
+    when(orgQueryPort.findById(COMPANY_ID))
+        .thenReturn(Optional.of(new OrgUnitRef(COMPANY_ID, "公司4", COMPANY_ID, 400L)));
     when(repository.save(any(UserMemory.class))).thenAnswer(invocation -> invocation.getArgument(0));
     when(repository.countByCompanyIdAndOwnerUsername(COMPANY_ID, USER))
         .thenReturn((long) MemoryService.MAX_MEMORIES_PER_USER);
@@ -464,6 +473,8 @@ class MemoryServiceTest {
   @Test
   void exceedingTheCapEvictsLeastImportantFirst() {
     SecurityContextFixture.runAsInCompany(USER, COMPANY_ID, null, "STAFF");
+    when(orgQueryPort.findById(COMPANY_ID))
+        .thenReturn(Optional.of(new OrgUnitRef(COMPANY_ID, "公司4", COMPANY_ID, 400L)));
     when(repository.save(any(UserMemory.class))).thenAnswer(invocation -> invocation.getArgument(0));
     when(repository.countByCompanyIdAndOwnerUsername(COMPANY_ID, USER))
         .thenReturn((long) MemoryService.MAX_MEMORIES_PER_USER + 1);

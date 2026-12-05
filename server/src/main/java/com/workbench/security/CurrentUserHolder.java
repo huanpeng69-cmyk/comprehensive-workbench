@@ -45,6 +45,21 @@ public final class CurrentUserHolder {
   }
 
   /**
+   * JWT 里带的所属租户 id（{@code sys_tenant.id}，阶段 B，ADR-T001/T003）。
+   *
+   * <p>null 表示未指定：阶段 B 之前签发的旧 token 都会是 null，与 {@link #currentCompanyId()} 同口径。
+   * 本阶段只提供读取入口，尚未有查询据此强制过滤（阶段 C/D 工作）。</p>
+   */
+  public static Long currentTenantId() {
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    if (auth == null || !(auth.getDetails() instanceof Claims claims)) {
+      return null;
+    }
+    Object value = claims.get("tenantId");
+    return value instanceof Number num ? num.longValue() : null;
+  }
+
+  /**
    * 当前用户的角色码列表（去掉 Spring Security 的 ROLE_ 前缀）。
    */
   public static java.util.List<String> currentRoleCodes() {

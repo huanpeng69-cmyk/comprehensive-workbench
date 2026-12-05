@@ -138,4 +138,38 @@ class JwtUtilTest {
 
     assertThrows(JwtException.class, () -> util(SECRET, 720).parse(tampered));
   }
+
+  // ---------- 阶段 B（ADR-T001/T003）：tenantId claim ----------
+
+  @Test
+  void sixArgGenerateDoesNotCarryTenantId() {
+    // 旧签名（6 参）保留给既有调用方，刻意不带 tenantId claim，与 companyId/projectId 的历史行为一致。
+    String token =
+        util(SECRET, 720).generate("chenguodong", 7L, 9L, 2L, List.of("PROJECT_MANAGER"), List.of());
+
+    Claims claims = util(SECRET, 720).parse(token);
+    assertNull(claims.get("tenantId"));
+    assertEquals(9, ((Number) claims.get("companyId")).intValue());
+  }
+
+  @Test
+  void sevenArgGenerateCarriesTenantIdCompanyIdAndProjectId() {
+    String token = util(SECRET, 720)
+        .generate("chenguodong", 7L, 1L, 9L, 2L, List.of("PROJECT_MANAGER"), List.of());
+
+    Claims claims = util(SECRET, 720).parse(token);
+    assertEquals(1, ((Number) claims.get("tenantId")).intValue());
+    assertEquals(9, ((Number) claims.get("companyId")).intValue());
+    assertEquals(2, ((Number) claims.get("projectId")).intValue());
+  }
+
+  @Test
+  void tenantIdIsAbsentWhenNullEvenWithCompanyIdPresent() {
+    String token = util(SECRET, 720)
+        .generate("fangjing", 3L, null, 1L, 2L, List.of("FINANCE"), List.of());
+
+    Claims claims = util(SECRET, 720).parse(token);
+    assertNull(claims.get("tenantId"));
+    assertEquals(1, ((Number) claims.get("companyId")).intValue());
+  }
 }

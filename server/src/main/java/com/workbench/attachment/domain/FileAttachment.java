@@ -41,6 +41,9 @@ public class FileAttachment {
 
   @Column(name = "company_id", nullable = false)
   private Long companyId;
+  /** 所属租户（sys_tenant.id）；阶段 B 只建字段，强制隔离留给阶段 C/D（ADR-T002）。 */
+  @Column(name = "tenant_id", nullable = false)
+  private Long tenantId;
 
   /** 关联业务模块，如 LEAVE / PAYROLL / RECEPTION。 */
   @Column(name = "biz_type", nullable = false, length = 32)

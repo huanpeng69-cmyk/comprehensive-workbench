@@ -83,8 +83,8 @@ public class AuthService {
     List<String> permissions = roleCodes.isEmpty()
         ? List.of()
         : List.copyOf(permissionQueryPort.findByRoleCodes(roleCodes));
-    String token = jwtUtil.generate(user.getUsername(), user.getId(), user.getCompanyId(),
-        user.getProjectId(), roleCodes, permissions);
+    String token = jwtUtil.generate(user.getUsername(), user.getId(), user.getTenantId(),
+        user.getCompanyId(), user.getProjectId(), roleCodes, permissions);
     // projectId 为 null 的账号（只有单位、没有项目部，如公司本部工会主席/财务）必须先判空：
     // JpaRepository.findById(null) 会抛 InvalidDataAccessApiUsageException，被 GlobalExceptionHandler
     // 转成 500 且不留日志与审计（2026-10-14 实测，ADR-M008 遗留项②）。与 UserService#toResponse 口径一致。

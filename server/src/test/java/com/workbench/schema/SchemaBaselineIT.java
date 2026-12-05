@@ -55,8 +55,8 @@ class SchemaBaselineIT {
   @Container
   static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
-  /** 现有迁移：V1～V20 全部成功，一条都不能漏。 */
-  private static final int EXPECTED_MIGRATIONS = 20;
+  /** 现有迁移：V1～V23 全部成功，一条都不能漏。 */
+  private static final int EXPECTED_MIGRATIONS = 23;
   /** 阶段 2 加 {@code company_id} 且收紧为 NOT NULL 的 11 张表（ADR-M002 软隔离口径）。 */
   private static final List<String> COMPANY_SCOPED_TABLES = List.of(
       "org_unit", "sys_user", "employee", "leave_record", "condolence", "process_instance",
@@ -74,6 +74,16 @@ class SchemaBaselineIT {
   private static final List<String> GLOBAL_TABLES = List.of(
       "salary_config", "sys_role", "sys_user_role", "process_definition", "process_node",
       "process_task", "audit_log");
+
+  /**
+   * 阶段 B（V23，ADR-T001/T002）加 {@code tenant_id} 且收紧为 NOT NULL 的 13 张表：
+   * {@link #COMPANY_SCOPED_TABLES} 全部 11 张 + file_attachment + user_memory
+   * （这两张表早前就有 company_id，但不在 COMPANY_SCOPED_TABLES 清单里，口径见各自迁移）。
+   */
+  private static final List<String> TENANT_SCOPED_TABLES = List.of(
+      "org_unit", "sys_user", "employee", "leave_record", "condolence", "process_instance",
+      "salary_month", "salary_record", "perf_record", "notice", "party_fee",
+      "file_attachment", "user_memory");
 
   /** V10 种下的公司数与每家公司下级数。 */
   private static final int SEEDED_COMPANIES = 2;
@@ -182,7 +192,7 @@ class SchemaBaselineIT {
         }
       }
     }
-    assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"), versions);
+    assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"), versions);
     assertEquals(EXPECTED_MIGRATIONS, versions.size());
   }
 
@@ -222,6 +232,40 @@ class SchemaBaselineIT {
   }
 
   @Test
+  void defaultTenantIsSeededByV23() throws SQLException {
+    assertEquals(1, count("select count(*) from sys_tenant where id = 1"),
+        "V23 必须种下默认租户（id=1），既有单租户数据回填都落在它上面");
+    assertEquals("ACTIVE", text("select status from sys_tenant where id = 1"));
+  }
+
+  @Test
+  void tenantScopedTablesCarryNotNullTenantId() throws SQLException {
+    for (String table : TENANT_SCOPED_TABLES) {
+      assertTrue(hasColumn(table, "tenant_id"), table + " 必须有 tenant_id 列（V23，ADR-T001）");
+      assertTrue(!isNullable(table, "tenant_id"),
+          table + ".tenant_id 必须 NOT NULL：阶段 B 的地基约束，与 company_id 同口径");
+    }
+  }
+
+  @Test
+  void globalTablesMustNotGainTenantColumn() throws SQLException {
+    for (String table : GLOBAL_TABLES) {
+      assertTrue(!hasColumn(table, "tenant_id"),
+          table + " 本期仍全局共享，不得加 tenant_id（阶段 B 范围克制，租户化留给阶段 C，ADR-T005）");
+    }
+  }
+
+  @Test
+  void existingDataBackfillsToDefaultTenant() throws SQLException {
+    for (String table : TENANT_SCOPED_TABLES) {
+      long total = count("select count(*) from " + table);
+      long onDefaultTenant = count("select count(*) from " + table + " where tenant_id = 1");
+      assertEquals(total, onDefaultTenant,
+          table + " 现有数据必须全部回填到默认租户（V23 第 3 节），不得遗留 tenant_id 为其它值或 null");
+    }
+  }
+
+  @Test
   void usernameIsUniquePerCompanyInsteadOfGlobally() throws SQLException {
     List<Long> companies = companyIds();
     assertTrue(companies.size() >= SEEDED_COMPANIES,
@@ -229,13 +273,15 @@ class SchemaBaselineIT {
     long first = companies.get(0);
     long second = companies.get(1);
 
-    // 同公司同名：必须被拒
-    assertRejected("insert into sys_user (username, name, password_hash, enabled, company_id) "
-        + "values ('it-dup-user', '重名用户', 'hash', true, " + first + ")", "23505");
+    // 同公司同名：必须被拒（阶段 B：tenant_id 经公司上溯取值，与 company_id 同条插入）
+    assertRejected("insert into sys_user (username, name, password_hash, enabled, company_id, tenant_id) "
+        + "values ('it-dup-user', '重名用户', 'hash', true, " + first
+        + ", (select tenant_id from org_unit where id = " + first + "))", "23505");
 
     // 跨公司同名：必须允许（ADR-M006 复合唯一）
-    exec("insert into sys_user (username, name, password_hash, enabled, company_id) "
-        + "values ('it-dup-user', '重名用户', 'hash', true, " + second + ")");
+    exec("insert into sys_user (username, name, password_hash, enabled, company_id, tenant_id) "
+        + "values ('it-dup-user', '重名用户', 'hash', true, " + second
+        + ", (select tenant_id from org_unit where id = " + second + "))");
     assertEquals(2, count("select count(*) from sys_user where username = 'it-dup-user'"),
         "同名账号应能在两家公司各存在一个");
   }
@@ -246,10 +292,11 @@ class SchemaBaselineIT {
     long first = companies.get(0);
     long second = companies.get(1);
 
-    assertRejected("insert into salary_month (month, company_id) values ('2098-12', " + first + ")",
-        "23505");
+    assertRejected("insert into salary_month (month, company_id, tenant_id) values ('2098-12', "
+        + first + ", (select tenant_id from org_unit where id = " + first + "))", "23505");
 
-    exec("insert into salary_month (month, company_id) values ('2098-12', " + second + ")");
+    exec("insert into salary_month (month, company_id, tenant_id) values ('2098-12', "
+        + second + ", (select tenant_id from org_unit where id = " + second + "))");
     assertEquals(2, count("select count(*) from salary_month where month = '2098-12'"),
         "同一个月应能在两家公司各自存在");
   }
@@ -405,13 +452,13 @@ class SchemaBaselineIT {
   @Test
   void multiCompanySeedIsPresent() throws SQLException {
     assertEquals(SEEDED_COMPANIES, companyIds().size(), "V10 必须种下 2 家新公司");
-    for (String path : List.of("北方公司", "华东公司")) {
+    for (String path : List.of("第二分公司", "第三分公司")) {
       assertEquals(1, count("select count(*) from org_unit "
               + "where type = 'COMPANY' and full_path = ?", path), "缺少公司种子：" + path);
     }
 
     List<Long> seeded = listLong("select id from org_unit where type = 'COMPANY' "
-        + "and full_path in ('北方公司', '华东公司') order by id");
+        + "and full_path in ('第二分公司', '第三分公司') order by id");
     for (Long companyId : seeded) {
       assertEquals(SEEDED_PROJECTS_PER_COMPANY, count("select count(*) from org_unit "
           + "where type = 'PROJECT' and company_id = ?", companyId),

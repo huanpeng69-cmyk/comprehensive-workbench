@@ -13,12 +13,14 @@ import static org.mockito.Mockito.when;
 
 import com.workbench.audit.application.AuditService;
 import com.workbench.identity.application.dto.UserCreateRequest;
+import com.workbench.identity.domain.OrgUnit;
 import com.workbench.identity.domain.User;
 import com.workbench.identity.repository.OrgUnitRepository;
 import com.workbench.identity.repository.RoleRepository;
 import com.workbench.identity.repository.UserRepository;
 import com.workbench.testsupport.SecurityContextFixture;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -54,6 +56,7 @@ class UserServiceTest {
   @Test
   void createUserChecksUniquenessWithinCurrentCompany() {
     SecurityContextFixture.runAsInCompany("admin", COMPANY_ID, null, "SYSTEM_ADMIN");
+    stubCompanyTenant();
     when(passwordEncoder.encode(anyString())).thenReturn("$2hash");
     when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -65,6 +68,7 @@ class UserServiceTest {
   @Test
   void createUserWritesCurrentCompanyId() {
     SecurityContextFixture.runAsInCompany("admin", COMPANY_ID, null, "SYSTEM_ADMIN");
+    stubCompanyTenant();
     when(passwordEncoder.encode(anyString())).thenReturn("$2hash");
     when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -74,6 +78,14 @@ class UserServiceTest {
     verify(userRepository).save(saved.capture());
     assertEquals(COMPANY_ID, saved.getValue().getCompanyId(),
         "新建账号必须落在当前操作者的单位内（company_id 非空）");
+    assertEquals(400L, saved.getValue().getTenantId(),
+        "新建账号必须落在当前操作者单位所属的租户内（阶段 B，ADR-T001）");
+  }
+
+  /** 阶段 B（ADR-T001）：createUser 经 companyId 上溯 orgUnitRepository 取租户。 */
+  private void stubCompanyTenant() {
+    when(orgUnitRepository.findById(COMPANY_ID)).thenReturn(
+        Optional.of(OrgUnit.builder().id(COMPANY_ID).companyId(COMPANY_ID).tenantId(400L).build()));
   }
 
   @Test

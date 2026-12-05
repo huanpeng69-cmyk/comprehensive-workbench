@@ -100,14 +100,14 @@ class AuthServiceTest {
     when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
     when(orgUnitRepository.findById(3L)).thenReturn(Optional.of(OrgUnit.builder().id(3L)
         .name("天河项目部").type("PROJECT").build()));
-    when(jwtUtil.generate(anyString(), anyLong(), anyLong(), any(), any(), any())).thenReturn("token-1");
+    when(jwtUtil.generate(anyString(), anyLong(), any(), anyLong(), any(), any(), any())).thenReturn("token-1");
 
     LoginResponse response = service.login(new LoginRequest("chenguodong", "pw", null));
 
     assertEquals("token-1", response.token());
     assertEquals(List.of("PROJECT_MANAGER"), response.roles());
     assertEquals("天河项目部", response.projectName());
-    verify(jwtUtil).generate("chenguodong", 7L, 1L, 3L, List.of("PROJECT_MANAGER"), List.of());
+    verify(jwtUtil).generate("chenguodong", 7L, null, 1L, 3L, List.of("PROJECT_MANAGER"), List.of());
     verify(redis).delete("wb:login:fail:chenguodong");
   }
 
@@ -117,12 +117,12 @@ class AuthServiceTest {
     User north = user(8L, "admin", 2L, 4L, "hash-north", true, "EMPLOYEE");
     when(userRepository.findAllForLoginByUsername("admin")).thenReturn(List.of(south, north));
     when(passwordEncoder.matches("pw", "hash-north")).thenReturn(true);
-    when(jwtUtil.generate(anyString(), anyLong(), anyLong(), any(), any(), any())).thenReturn("token-north");
+    when(jwtUtil.generate(anyString(), anyLong(), any(), anyLong(), any(), any(), any())).thenReturn("token-north");
 
     LoginResponse response = service.login(new LoginRequest("admin", "pw", 2L));
 
     assertEquals("token-north", response.token());
-    verify(jwtUtil).generate("admin", 8L, 2L, 4L, List.of("EMPLOYEE"), List.of());
+    verify(jwtUtil).generate("admin", 8L, null, 2L, 4L, List.of("EMPLOYEE"), List.of());
   }
 
   @Test
@@ -211,14 +211,14 @@ class AuthServiceTest {
     User user = user(9L, "union_hd", 1L, null, "hash", true, "UNION_LEADER");
     when(userRepository.findAllForLoginByUsername("union_hd")).thenReturn(List.of(user));
     when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
-    when(jwtUtil.generate(anyString(), anyLong(), anyLong(), any(), any(), any())).thenReturn("token-union");
+    when(jwtUtil.generate(anyString(), anyLong(), any(), anyLong(), any(), any(), any())).thenReturn("token-union");
 
     LoginResponse response = service.login(new LoginRequest("union_hd", "pw", null));
 
     assertEquals("token-union", response.token());
     assertNull(response.projectId());
     assertNull(response.projectName());
-    verify(jwtUtil).generate("union_hd", 9L, 1L, null, List.of("UNION_LEADER"), List.of());
+    verify(jwtUtil).generate("union_hd", 9L, null, 1L, null, List.of("UNION_LEADER"), List.of());
     verify(orgUnitRepository, never()).findById(any());
     verify(auditService).log("union_hd", "LOGIN_SUCCESS", "USER", "union_hd", "登录成功");
   }
@@ -228,7 +228,7 @@ class AuthServiceTest {
     User user = user(10L, "fangjing", 1L, 2L, "hash", true, "FINANCE");
     when(userRepository.findAllForLoginByUsername("fangjing")).thenReturn(List.of(user));
     when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
-    when(jwtUtil.generate(anyString(), anyLong(), anyLong(), any(), any(), any())).thenReturn("token-2");
+    when(jwtUtil.generate(anyString(), anyLong(), any(), anyLong(), any(), any(), any())).thenReturn("token-2");
     when(orgUnitRepository.findById(2L)).thenReturn(Optional.empty());
 
     LoginResponse response = service.login(new LoginRequest("fangjing", "pw", null));

@@ -86,10 +86,11 @@ public class SalaryService {
   public MonthVo upsertMonth(String month, MonthUpsertRequest request) {
     assertCompanyScope("保存工资月度数据");
     Long companyId = writeOwnershipResolver.requireCompanyId(null, "SALARY", "保存工资月度数据");
+    Long tenantId = writeOwnershipResolver.requireTenantId(companyId, "SALARY", "保存工资月度数据");
     SalaryMonth header = monthRepository.findByCompanyIdAndMonth(companyId, month).orElse(null);
     if (header == null) {
       header = monthRepository.save(SalaryMonth.builder().month(month).companyId(companyId)
-          .importedAt(LocalDateTime.now()).build());
+          .tenantId(tenantId).importedAt(LocalDateTime.now()).build());
     } else {
       header.setImportedAt(LocalDateTime.now());
       monthRepository.save(header);
@@ -104,6 +105,7 @@ public class SalaryService {
     for (SalaryRecord r : records) {
       r.setMonth(month);
       r.setCompanyId(companyId);
+      r.setTenantId(tenantId);
       if (r.getId() == null || r.getId().isBlank()) {
         r.setId(month + "-" + r.getName());
       }
@@ -111,6 +113,7 @@ public class SalaryService {
     for (PerfRecord p : perfs) {
       p.setMonth(month);
       p.setCompanyId(companyId);
+      p.setTenantId(tenantId);
       if (p.getId() == null || p.getId().isBlank()) {
         p.setId(month + "-" + p.getName());
       }
@@ -169,6 +172,7 @@ public class SalaryService {
   public SalaryRecord createRecord(String month, SalaryRecord incoming) {
     assertCompanyScope("新增工资明细");
     Long companyId = writeOwnershipResolver.requireCompanyId(null, "SALARY", "新增工资明细");
+    Long tenantId = writeOwnershipResolver.requireTenantId(companyId, "SALARY", "新增工资明细");
     if (incoming.getName() == null || incoming.getName().isBlank()) {
       throw new IllegalArgumentException("姓名不能为空");
     }
@@ -178,7 +182,7 @@ public class SalaryService {
     }
     monthRepository.findByCompanyIdAndMonth(companyId, month).orElseGet(() ->
         monthRepository.save(SalaryMonth.builder().month(month).companyId(companyId)
-            .importedAt(LocalDateTime.now()).build()));
+            .tenantId(tenantId).importedAt(LocalDateTime.now()).build()));
     if (incoming.getSeq() == null) {
       incoming.setSeq(recordRepository
           .findByCompanyIdAndMonthOrderBySeqAscIdAsc(companyId, month).size() + 1);
@@ -186,6 +190,7 @@ public class SalaryService {
     incoming.setMonth(month);
     incoming.setId(id);
     incoming.setCompanyId(companyId);
+    incoming.setTenantId(tenantId);
     SalaryRecord saved = recordRepository.save(incoming);
     auditService.log("SALARY_CREATE", "SALARY", month + "/" + id,
         "新增工资明细（员工：" + saved.getName() + "）");
@@ -225,6 +230,7 @@ public class SalaryService {
   public PerfRecord createPerf(String month, PerfRecord incoming) {
     assertCompanyScope("新增绩效记录");
     Long companyId = writeOwnershipResolver.requireCompanyId(null, "SALARY", "新增绩效记录");
+    Long tenantId = writeOwnershipResolver.requireTenantId(companyId, "SALARY", "新增绩效记录");
     if (incoming.getName() == null || incoming.getName().isBlank()) {
       throw new IllegalArgumentException("姓名不能为空");
     }
@@ -234,10 +240,11 @@ public class SalaryService {
     }
     monthRepository.findByCompanyIdAndMonth(companyId, month).orElseGet(() ->
         monthRepository.save(SalaryMonth.builder().month(month).companyId(companyId)
-            .importedAt(LocalDateTime.now()).build()));
+            .tenantId(tenantId).importedAt(LocalDateTime.now()).build()));
     incoming.setMonth(month);
     incoming.setId(id);
     incoming.setCompanyId(companyId);
+    incoming.setTenantId(tenantId);
     if (incoming.getSeq() == null) {
       incoming.setSeq(perfRepository
           .findByCompanyIdAndMonthOrderBySeqAscIdAsc(companyId, month).size() + 1);

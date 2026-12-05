@@ -18,6 +18,7 @@ import com.workbench.hr.repository.EmployeeRepository;
 import com.workbench.platform.datascope.DataScopeResolver;
 import com.workbench.platform.datascope.RoleBasedDataScopeResolver;
 import com.workbench.platform.org.OrgQueryPort;
+import com.workbench.platform.org.OrgUnitRef;
 import com.workbench.platform.org.RoleQueryPort;
 import com.workbench.platform.org.RoleRef;
 import com.workbench.platform.org.WriteOwnershipResolver;
@@ -166,6 +167,9 @@ class EmployeeServiceDataScopeTest {
   void companyScopeCanCreate() {
     SecurityContextFixture.runAsInCompany("gm", COMPANY_ID, null, "GM");
     stubRoles(role("GM", "COMPANY", true));
+    // 阶段 B（ADR-T001）：新增员工要按 companyId 上溯租户
+    when(orgQueryPort.findById(COMPANY_ID))
+        .thenReturn(Optional.of(new OrgUnitRef(COMPANY_ID, "公司4", COMPANY_ID, 400L)));
     when(employeeRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
     Employee created = service.create(Employee.builder().name("王五").build());
@@ -173,6 +177,7 @@ class EmployeeServiceDataScopeTest {
     assertEquals("王五", created.getName());
     assertEquals(0, created.getSeq(), "seq 为空时补 0，避免非空约束报错");
     assertEquals(COMPANY_ID, created.getCompanyId(), "新增员工必须落当前登录用户的所属单位");
+    assertEquals(400L, created.getTenantId(), "新增员工必须落当前登录用户单位所属的租户");
     verify(auditService).log(eq("EMPLOYEE_CREATE"), eq("EMPLOYEE"), anyString(), anyString());
   }
 }

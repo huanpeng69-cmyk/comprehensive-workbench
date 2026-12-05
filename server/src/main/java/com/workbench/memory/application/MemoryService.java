@@ -9,6 +9,8 @@ import com.workbench.memory.dto.MemoryRecallResult;
 import com.workbench.memory.dto.MemoryUpdateRequest;
 import com.workbench.memory.dto.MemoryView;
 import com.workbench.memory.repository.UserMemoryRepository;
+import com.workbench.platform.org.OrgQueryPort;
+import com.workbench.platform.org.OrgUnitRef;
 import com.workbench.security.CurrentUserHolder;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDateTime;
@@ -52,12 +54,14 @@ public class MemoryService {
   private final UserMemoryRepository repository;
   private final MemoryContextBuilder contextBuilder;
   private final AuditService auditService;
+  private final OrgQueryPort orgQueryPort;
 
-  public MemoryService(
-      UserMemoryRepository repository, MemoryContextBuilder contextBuilder, AuditService auditService) {
+  public MemoryService(UserMemoryRepository repository, MemoryContextBuilder contextBuilder,
+      AuditService auditService, OrgQueryPort orgQueryPort) {
     this.repository = repository;
     this.contextBuilder = contextBuilder;
     this.auditService = auditService;
+    this.orgQueryPort = orgQueryPort;
   }
 
   /**
@@ -110,8 +114,17 @@ public class MemoryService {
     boolean created = existing == null;
     UserMemory memory;
     if (created) {
+      // 阶段 B（ADR-T001）：按 companyId 经组织单元上溯取租户，不读 JWT 的 tenantId claim
+      // （同 AttachmentService 的理由：升级当天仍有效的旧 token 没有该 claim）。
+      Long tenantId = orgQueryPort.findById(owner.companyId()).map(OrgUnitRef::tenantId).orElse(null);
+      if (tenantId == null) {
+        auditService.log(owner.username(), "ACCESS_DENIED", AUDIT_TARGET_TYPE, "-",
+            "无法确定数据归属租户，已拒绝写入：保存记忆");
+        throw new IllegalStateException("无法确定数据归属租户，请重新登录后再保存记忆");
+      }
       memory = UserMemory.builder()
           .companyId(owner.companyId())
+          .tenantId(tenantId)
           .ownerUsername(owner.username())
           .memoryType(memoryType)
           .content(text)

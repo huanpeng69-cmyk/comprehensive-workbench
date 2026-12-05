@@ -106,6 +106,7 @@ public class LeaveService {
     String pname = pid != null
         ? orgQueryPort.findById(pid).map(OrgUnitRef::name).orElse(null) : null;
     Long companyId = writeOwnershipResolver.requireCompanyId(pid, "LEAVE", "提交请假");
+    Long tenantId = writeOwnershipResolver.requireTenantId(companyId, "LEAVE", "提交请假");
     int days = incoming.getDays() != null && incoming.getDays() > 0
         ? incoming.getDays() : daysBetween(incoming.getStartDate(), incoming.getEndDate());
 
@@ -115,6 +116,7 @@ public class LeaveService {
         .projectId(pid)
         .project(pname)
         .companyId(companyId)
+        .tenantId(tenantId)
         .leaveType(incoming.getLeaveType())
         .startDate(incoming.getStartDate())
         .endDate(incoming.getEndDate())

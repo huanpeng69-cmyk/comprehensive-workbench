@@ -83,23 +83,23 @@ public class WorkflowDataSeeder implements CommandLineRunner {
         "level == 'C'");
     node(reception, 4, "END", "结束", null, null, null, null);
 
-    seedInstances(leave, payroll, reception, company.get().id());
+    seedInstances(leave, payroll, reception, company.get().id(), company.get().tenantId());
   }
 
   private void seedInstances(ProcessDefinition leave, ProcessDefinition payroll,
-      ProcessDefinition reception, Long companyId) {
+      ProcessDefinition reception, Long companyId, Long tenantId) {
     LocalDateTime now = LocalDateTime.now();
     Long tianhe = 2L;
 
     // 1. 请假：赵启明发起，待项目部负责人（陈国栋/李明远）审批
     ProcessInstance leaveInstance = instance(leave, "赵启明-事假3天", "zhaoqiming", tianhe, "{}", 1,
-        now.minusHours(2), companyId);
+        now.minusHours(2), companyId, tenantId);
     task(leaveInstance, 1, "项目部负责人审批", "chenguodong", "PENDING", null, now.minusHours(2), null);
     task(leaveInstance, 1, "项目部负责人审批", "limingyuan", "PENDING", null, now.minusHours(2), null);
 
     // 2. 工资发放：方静发起，已过人资/财务审核，待主要负责人审批
     ProcessInstance payrollInstance = instance(payroll, "2026年8月工资发放审批", "fangjing", tianhe,
-        "{}", 3, now.minusDays(1), companyId);
+        "{}", 3, now.minusDays(1), companyId, tenantId);
     task(payrollInstance, 1, "人资负责人审核", "fangjing", "APPROVED", "花名册与考勤已核对",
         now.minusDays(1), now.minusDays(1).minusHours(1));
     task(payrollInstance, 2, "财务负责人审核", "fangjing", "APPROVED", "薪酬数据已复核",
@@ -109,7 +109,7 @@ public class WorkflowDataSeeder implements CommandLineRunner {
 
     // 3. 公务接待 A 类：王海涛发起，条件路由到办公室主任
     ProcessInstance receptionInstance = instance(reception, "A类接待-上级检查组一行3人",
-        "wanghaitao", tianhe, "{\"level\":\"A\"}", 1, now.minusHours(5), companyId);
+        "wanghaitao", tianhe, "{\"level\":\"A\"}", 1, now.minusHours(5), companyId, tenantId);
     task(receptionInstance, 1, "A类接待-办公室主任审批", "chenguodong", "PENDING", null,
         now.minusHours(5), null);
   }
@@ -128,11 +128,13 @@ public class WorkflowDataSeeder implements CommandLineRunner {
   }
 
   private ProcessInstance instance(ProcessDefinition definition, String title, String initiator,
-      Long projectId, String variables, int currentNodeSeq, LocalDateTime createdAt, Long companyId) {
+      Long projectId, String variables, int currentNodeSeq, LocalDateTime createdAt, Long companyId,
+      Long tenantId) {
     return instanceRepository.save(ProcessInstance.builder()
         .definitionId(definition.getId()).bizType(definition.getBizType()).title(title)
         .initiator(initiator).projectId(projectId).status("RUNNING").variables(variables)
-        .currentNodeSeq(currentNodeSeq).createdAt(createdAt).companyId(companyId).build());
+        .currentNodeSeq(currentNodeSeq).createdAt(createdAt).companyId(companyId)
+        .tenantId(tenantId).build());
   }
 
   private Task task(ProcessInstance instance, int nodeSeq, String nodeName, String assignee,

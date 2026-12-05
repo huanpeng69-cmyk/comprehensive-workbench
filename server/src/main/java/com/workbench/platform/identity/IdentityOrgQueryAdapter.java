@@ -46,6 +46,6 @@ public class IdentityOrgQueryAdapter implements OrgQueryPort {
   }
 
   private static OrgUnitRef toRef(OrgUnit unit) {
-    return new OrgUnitRef(unit.getId(), unit.getName(), unit.getCompanyId());
+    return new OrgUnitRef(unit.getId(), unit.getName(), unit.getCompanyId(), unit.getTenantId());
   }
 }

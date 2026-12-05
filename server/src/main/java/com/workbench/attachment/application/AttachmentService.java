@@ -6,6 +6,8 @@ import com.workbench.platform.attachment.AttachmentMeta;
 import com.workbench.audit.application.AuditService;
 import com.workbench.platform.attachment.AttachmentPort;
 import com.workbench.platform.datascope.DataScopeResolver;
+import com.workbench.platform.org.OrgQueryPort;
+import com.workbench.platform.org.OrgUnitRef;
 import com.workbench.security.CurrentUserHolder;
 import jakarta.persistence.EntityNotFoundException;
 import java.io.IOException;
@@ -43,14 +45,16 @@ public class AttachmentService implements AttachmentPort {
   private final FileAttachmentRepository repository;
   private final DataScopeResolver dataScopeResolver;
   private final AuditService auditService;
+  private final OrgQueryPort orgQueryPort;
   private final Path storageRoot;
 
   public AttachmentService(FileAttachmentRepository repository,
-      DataScopeResolver dataScopeResolver, AuditService auditService,
+      DataScopeResolver dataScopeResolver, AuditService auditService, OrgQueryPort orgQueryPort,
       @Value("${WORKBENCH_FILE_ROOT:./uploads}") String storageRoot) {
     this.repository = repository;
     this.dataScopeResolver = dataScopeResolver;
     this.auditService = auditService;
+    this.orgQueryPort = orgQueryPort;
     this.storageRoot = Paths.get(storageRoot).toAbsolutePath().normalize();
   }
 
@@ -58,6 +62,7 @@ public class AttachmentService implements AttachmentPort {
   @Transactional
   public AttachmentMeta upload(String bizType, String bizId, MultipartFile file) {
     Long companyId = requireCompanyId();
+    Long tenantId = requireTenantId(companyId);
     String username = CurrentUserHolder.currentUsername();
 
     String originalName = file.getOriginalFilename() == null ? "未命名" : file.getOriginalFilename();
@@ -76,6 +81,7 @@ public class AttachmentService implements AttachmentPort {
 
     FileAttachment saved = repository.save(FileAttachment.builder()
         .companyId(companyId)
+        .tenantId(tenantId)
         .bizType(bizType)
         .bizId(bizId)
         .originalName(originalName)
@@ -182,6 +188,18 @@ public class AttachmentService implements AttachmentPort {
       throw new IllegalStateException("无法确定数据归属单位（token 缺少 companyId）");
     }
     return companyId;
+  }
+
+  /**
+   * 阶段 B（ADR-T001）：按 companyId 经组织单元上溯取租户，不读 JWT 的 tenantId claim——
+   * 升级当天仍在有效期内的旧 token 没有该 claim，若直接读 claim 会让上传在 token 到期前持续失败。
+   */
+  private Long requireTenantId(Long companyId) {
+    Long tenantId = orgQueryPort.findById(companyId).map(OrgUnitRef::tenantId).orElse(null);
+    if (tenantId == null) {
+      throw new IllegalStateException("无法确定数据归属租户");
+    }
+    return tenantId;
   }
 
   /** 业务实体 → 平台内核契约 DTO（平台 DTO 不引用业务实体，避免架构违规）。 */

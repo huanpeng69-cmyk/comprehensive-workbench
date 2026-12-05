@@ -60,8 +60,10 @@ public class EmployeeService {
   public Employee create(Employee incoming) {
     assertCompanyScope("新增员工");
     Long companyId = writeOwnershipResolver.requireCompanyId(null, "EMPLOYEE", "新增员工");
+    Long tenantId = writeOwnershipResolver.requireTenantId(companyId, "EMPLOYEE", "新增员工");
     resolveProject(incoming, companyId);
     incoming.setCompanyId(companyId);
+    incoming.setTenantId(tenantId);
     incoming.setId(null);
     if (incoming.getSeq() == null) {
       incoming.setSeq(0);
@@ -122,9 +124,11 @@ public class EmployeeService {
       throw new IllegalArgumentException("导入数据不能为空");
     }
     Long companyId = writeOwnershipResolver.requireCompanyId(null, "EMPLOYEE", "导入花名册");
+    Long tenantId = writeOwnershipResolver.requireTenantId(companyId, "EMPLOYEE", "导入花名册");
     for (Employee m : members) {
       resolveProject(m, companyId);
       m.setCompanyId(companyId);
+      m.setTenantId(tenantId);
       m.setId(null);
       if (m.getSeq() == null) {
         m.setSeq(0);

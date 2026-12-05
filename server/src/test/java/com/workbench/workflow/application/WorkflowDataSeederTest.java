@@ -96,7 +96,7 @@ class WorkflowDataSeederTest {
     stubSaveAssignsIds();
     when(orgQueryPort.findFirstCompanyUnit())
         .thenReturn(Optional.of(new OrgUnitRef(COMPANY_ID, "中国水利水电第六工程局有限公司南方公司",
-            COMPANY_ID)));
+            COMPANY_ID, COMPANY_ID)));
 
     seeder.run();
 

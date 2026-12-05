@@ -45,6 +45,9 @@ public class UserMemory {
   /** 归属单位（org_unit.type='COMPANY' 行的 id）。 */
   @Column(name = "company_id", nullable = false)
   private Long companyId;
+  /** 所属租户（sys_tenant.id）；阶段 B 只建字段，强制隔离留给阶段 C/D（ADR-T002）。 */
+  @Column(name = "tenant_id", nullable = false)
+  private Long tenantId;
 
   /** 归属账号（登录名）。 */
   @Column(name = "owner_username", nullable = false, length = 64)

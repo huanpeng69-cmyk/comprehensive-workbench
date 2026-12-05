@@ -47,4 +47,7 @@ public class OrgUnit {
   /** 所属公司（org_unit.id, type=COMPANY）；COMPANY 行等于自身 id（ADR-M002） */
   @Column(name = "company_id", nullable = false)
   private Long companyId;
+  /** 所属租户（sys_tenant.id）；阶段 B 只建字段，强制隔离留给阶段 C/D（ADR-T002）。 */
+  @Column(name = "tenant_id", nullable = false)
+  private Long tenantId;
 }

@@ -34,11 +34,11 @@ class IdentityOrgQueryAdapterTest {
   @Test
   void findFirstCompanyUnitReturnsRefOfFirstCompany() {
     OrgUnit company = OrgUnit.builder().id(1L).name(COMPANY_NAME).type("COMPANY")
-        .companyId(1L).enabled(true).build();
+        .companyId(1L).tenantId(100L).enabled(true).build();
     when(orgUnitRepository.findFirstByTypeOrderByIdAsc("COMPANY")).thenReturn(Optional.of(company));
 
     assertThat(adapter.findFirstCompanyUnit())
-        .contains(new OrgUnitRef(1L, COMPANY_NAME, 1L));
+        .contains(new OrgUnitRef(1L, COMPANY_NAME, 1L, 100L));
     verify(orgUnitRepository).findFirstByTypeOrderByIdAsc("COMPANY");
   }
 

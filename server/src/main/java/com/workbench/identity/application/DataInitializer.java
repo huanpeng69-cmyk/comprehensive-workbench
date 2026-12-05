@@ -149,6 +149,8 @@ public class DataInitializer implements CommandLineRunner {
         .orgId(orgId)
         .projectId(orgId)
         .companyId(orgId)
+        // 阶段 B（ADR-T001）：tenant_id 非空，随归属单位一起取。
+        .tenantId(company.getTenantId())
         .employmentType("正式职工")
         .phone("13800000000")
         .enabled(true)
@@ -241,6 +243,8 @@ public class DataInitializer implements CommandLineRunner {
         .orgId(org.getId()).projectId(projectId)
         // 账号归属单位 = 其组织单元的归属单位（阶段 2 起 company_id 非空，ADR-M008）
         .companyId(org.getCompanyId())
+        // 账号归属租户 = 其组织单元的归属租户（阶段 B 起 tenant_id 非空，ADR-T001）
+        .tenantId(org.getTenantId())
         .employmentType(employmentType).phone(phone).enabled(true)
         .roles(new java.util.HashSet<>(List.of(roles)))
         .build();

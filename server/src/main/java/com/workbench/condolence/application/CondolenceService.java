@@ -109,6 +109,7 @@ public class CondolenceService {
     String pname = pid != null
         ? orgQueryPort.findById(pid).map(OrgUnitRef::name).orElse(null) : null;
     Long companyId = writeOwnershipResolver.requireCompanyId(pid, "CONDOLENCE", "提交慰问金申请");
+    Long tenantId = writeOwnershipResolver.requireTenantId(companyId, "CONDOLENCE", "提交慰问金申请");
     BigDecimal amount = incoming.getAmount() != null ? incoming.getAmount() : BigDecimal.ZERO;
     LocalDateTime now = LocalDateTime.now();
 
@@ -118,6 +119,7 @@ public class CondolenceService {
         .projectId(pid)
         .project(pname)
         .companyId(companyId)
+        .tenantId(tenantId)
         .category(incoming.getCategory())
         .reason(incoming.getReason())
         .amount(amount)

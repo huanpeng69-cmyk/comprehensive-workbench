@@ -87,6 +87,10 @@ public class UserService {
     Set<Role> roles = resolveRoles(req.roleCodes());
     String hash = passwordEncoder.encode(
         StringUtils.hasText(req.password()) ? req.password() : DEFAULT_PASSWORD);
+    // 阶段 B（ADR-T001）：tenant_id 非空，经单位（org_unit 的 COMPANY 行）上溯取租户，
+    // 不依赖登录 token 是否已携带 tenantId claim（旧 token 过渡期内也能正常建号）。
+    Long tenantId = orgUnitRepository.findById(companyId).map(OrgUnit::getTenantId)
+        .orElseThrow(() -> new IllegalStateException("无法确定所属单位对应的租户，拒绝创建成员"));
     User user = User.builder()
         .username(req.username())
         .name(req.name())
@@ -94,6 +98,7 @@ public class UserService {
         .orgId(req.projectId())
         .projectId(req.projectId())
         .companyId(companyId)
+        .tenantId(tenantId)
         .employmentType(StringUtils.hasText(req.employmentType()) ? req.employmentType() : "正式职工")
         .phone(req.phone())
         .enabled(req.enabled() != null ? req.enabled() : true)

@@ -15,6 +15,8 @@ import com.workbench.attachment.repository.FileAttachmentRepository;
 import com.workbench.platform.attachment.AttachmentMeta;
 import com.workbench.audit.application.AuditService;
 import com.workbench.platform.datascope.DataScopeResolver;
+import com.workbench.platform.org.OrgQueryPort;
+import com.workbench.platform.org.OrgUnitRef;
 import com.workbench.testsupport.SecurityContextFixture;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,6 +40,7 @@ class AttachmentServiceTest {
   private final FileAttachmentRepository repository = org.mockito.Mockito.mock(FileAttachmentRepository.class);
   private final DataScopeResolver dataScopeResolver = org.mockito.Mockito.mock(DataScopeResolver.class);
   private final AuditService auditService = org.mockito.Mockito.mock(AuditService.class);
+  private final OrgQueryPort orgQueryPort = org.mockito.Mockito.mock(OrgQueryPort.class);
 
   private AttachmentService service;
 
@@ -46,11 +49,14 @@ class AttachmentServiceTest {
 
   @BeforeEach
   void setUp() {
-    service = new AttachmentService(repository, dataScopeResolver, auditService, storageRoot.toString());
+    service = new AttachmentService(repository, dataScopeResolver, auditService, orgQueryPort,
+        storageRoot.toString());
     // 默认：当前用户属于公司 1，且可访问公司 1 的附件
     SecurityContextFixture.runAsInCompany("zhaoqiming", 1L, 1L, "PROJECT_LEADER");
     when(dataScopeResolver.canAccessCompany(1L)).thenReturn(true);
     when(dataScopeResolver.canAccessCompany(2L)).thenReturn(false);
+    // 阶段 B（ADR-T001）：公司 1 上溯到租户 100（upload 路径需要）
+    when(orgQueryPort.findById(1L)).thenReturn(Optional.of(new OrgUnitRef(1L, "公司1", 1L, 100L)));
     when(repository.save(any(FileAttachment.class))).thenAnswer(inv -> {
       FileAttachment saved = inv.getArgument(0);
       if (saved.getId() == null) {
@@ -83,6 +89,7 @@ class AttachmentServiceTest {
     assertEquals("hello-pdf", new String(readAll(absolute)));
     // 元数据：company_id 来自安全上下文，storage_path 是相对路径（不含 storage-root 绝对路径）
     assertEquals(1L, saved.getCompanyId());
+    assertEquals(100L, saved.getTenantId(), "tenant_id 必须经 companyId 上溯写入（阶段 B，ADR-T001）");
     assertEquals("合同.pdf", saved.getOriginalName());
     assertTrue(saved.getStoragePath().startsWith("1/"), "storage_path 必须带公司子目录");
     assertFalse(saved.getStoragePath().startsWith(storageRoot.toString()),

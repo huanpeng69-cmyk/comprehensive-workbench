@@ -105,6 +105,8 @@ public class WorkflowService {
         .findFirstByBizTypeAndEnabledTrueOrderByVersionDesc(request.bizType())
         .orElseThrow(() -> new IllegalArgumentException("未找到启用的流程定义: " + request.bizType()));
     Long projectId = CurrentUserHolder.currentProjectId();
+    Long companyId = writeOwnershipResolver.requireCompanyId(projectId, "PROCESS_INSTANCE", "发起流程");
+    Long tenantId = writeOwnershipResolver.requireTenantId(companyId, "PROCESS_INSTANCE", "发起流程");
     ProcessInstance instance = ProcessInstance.builder()
         .definitionId(definition.getId())
         .bizType(definition.getBizType())
@@ -112,7 +114,8 @@ public class WorkflowService {
         .title(request.title())
         .initiator(CurrentUserHolder.currentUsername())
         .projectId(projectId)
-        .companyId(writeOwnershipResolver.requireCompanyId(projectId, "PROCESS_INSTANCE", "发起流程"))
+        .companyId(companyId)
+        .tenantId(tenantId)
         .status("RUNNING")
         .variables(writeJson(request.variables()))
         .createdAt(LocalDateTime.now())
