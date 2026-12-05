@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MagicStick, Promotion, Refresh } from '@element-plus/icons-vue'
 import { sendAgentMessage, type AgentToolCallEvent, type AgentToolResultEvent } from '@/api/aiWriting'
-import { previewFormFill, parseSessionIdFromToolResult } from '@/api/formFill'
+import { extractDocument, previewFormFill, parseSessionIdFromToolResult } from '@/api/formFill'
 import { useAiPageContext } from '@/composables/useAiPageContext'
 
 const { context, isOpen, closeSidebar, snapshot } = useAiPageContext()
@@ -13,9 +13,36 @@ const draft = ref<Record<string, unknown> | null>(null)
 const sessionId = ref<string | null>(null)
 const assistantText = ref('')
 const error = ref('')
-
+const docName = ref('')
+const docText = ref('')
+const extracting = ref(false)
+const docInput = ref<HTMLInputElement | null>(null)
 const title = computed(() => context.value?.title || '当前页面')
 const canDraft = computed(() => !!context.value?.fillDraft && !!draft.value)
+
+async function onFileChange(event: Event) {
+  const file = (event.target as HTMLInputElement | null)?.files?.[0]
+  if (!file) return
+  extracting.value = true
+  error.value = ''
+  try {
+    const result = await extractDocument(file)
+    docName.value = result.fileName
+    docText.value = result.text
+    ElMessage.success(`已读取 ${result.fileName}（${result.charCount} 字）`)
+  } catch (e: unknown) {
+    docName.value = ''
+    docText.value = ''
+    error.value = e instanceof Error ? e.message : '文档读取失败'
+  } finally {
+    extracting.value = false
+    if (docInput.value) docInput.value.value = ''
+  }
+}
+
+function pickFile() {
+  docInput.value?.click()
+}
 
 async function send() {
   const text = input.value.trim()
@@ -37,11 +64,12 @@ async function send() {
     `本次页面：${title.value}，pageKey=${String(page.pageKey || '')}。`,
     `本次 sessionId=${sid}。字段白名单=${JSON.stringify(schema)}。`,
     `当前页面上下文=${JSON.stringify(page.data)}。`,
+    docText.value ? `[上传文档：${docName.value}]\n${docText.value}` : '',
     `用户指令=${text}`
   ].join('\n')
   try {
     await sendAgentMessage(
-      { systemPrompt: prompt, messages: [{ role: 'user', content: text }], tools: ['query_business_data', 'parse_form_fill'] },
+      { systemPrompt: prompt, messages: [{ role: 'user', content: text + (docText.value ? `\n\n文档内容：\n${docText.value}` : '') }], tools: ['query_business_data', 'parse_form_fill'] },
       {
         onMessage: (delta) => { assistantText.value += delta },
         onToolCall: (_event: AgentToolCallEvent) => {},
@@ -91,6 +119,20 @@ function clearDraft() {
         <el-icon><MagicStick /></el-icon>
         <span>AI 只能读取当前页面可见上下文；保存仍由页面原有按钮完成。</span>
       </div>
+      <div class="ai-sidebar-upload">
+        <el-button type="primary" plain :loading="extracting" @click="pickFile">
+          {{ extracting ? '读取中…' : '上传文档自动填表' }}
+        </el-button>
+        <span v-if="docName" class="ai-sidebar-doc">{{ docName }}（{{ docText.length }} 字）</span>
+        <el-button v-if="docName" text size="small" @click="docName = ''; docText = ''">移除</el-button>
+        <input
+          ref="docInput"
+          type="file"
+          accept=".txt,.md,.csv,.docx,.xlsx,.pdf"
+          hidden
+          @change="onFileChange"
+        />
+      </div>
 
       <div v-if="assistantText" class="ai-sidebar-answer">{{ assistantText }}</div>
       <el-alert v-if="error" type="error" :closable="false" show-icon>{{ error }}</el-alert>
@@ -130,5 +172,7 @@ function clearDraft() {
 .ai-sidebar-draft { padding: 12px; border: 1px solid var(--el-color-primary-light-5); border-radius: 8px; background: var(--el-color-primary-light-9); }
 .ai-sidebar-draft-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .ai-sidebar-draft pre { max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 12px; margin: 0 0 10px; }
+.ai-sidebar-upload { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-sidebar-doc { color: var(--el-text-color-secondary); font-size: 12px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-sidebar-send { width: 100%; }
 </style>
